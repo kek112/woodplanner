@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "armlehnstuhl",
+  "name": "Armlehnstuhl",
+  "version": 1,
+  "description": "Esszimmerstuhl mit Armlehnen und gebogener, schichtverleimter Rückenlehne, nach dem Vorbild skandinavischer Eichenstühle, vereinfacht auf gerade Teile.",
+  "parameters": [
+    { "key": "B", "label": "Breite außen", "type": "length", "default": 560, "min": 480, "max": 650 },
+    { "key": "T", "label": "Tiefe außen", "type": "length", "default": 540, "min": 460, "max": 620 },
+    { "key": "H", "label": "Gesamthöhe", "type": "length", "default": 770, "min": 700, "max": 850 },
+    { "key": "SH", "label": "Sitzhöhe", "type": "length", "default": 460, "min": 400, "max": 500 },
+    { "key": "AH", "label": "Höhe Armlehne", "type": "length", "default": 650, "min": 600, "max": 720 },
+    { "key": "s", "label": "Holz für Gestell (wird in 40 mm Leisten aufgetrennt)", "type": "material", "kind": "platte", "default": "leimholz-27" },
+    { "key": "sp", "label": "Sitzplatte", "type": "material", "kind": "platte", "default": "leimholz-19" },
+    { "key": "n", "label": "Schichten Rückenlehne (je 4 mm)", "type": "int", "default": 3, "min": 3, "max": 5 }
+  ],
+  "joinTypes": ["duebel", "taschenloch", "schrauben"],
+  "derived": {
+    "lb": "40",
+    "zh": "60",
+    "lh": "200",
+    "bt": "n * 4",
+    "zy": "SH - sp - zh",
+    "qz": "B - 2*s",
+    "sz": "T - 2*lb"
+  },
+  "parts": [
+    { "name": "Vorderbein", "count": "2", "length": "AH - lb", "width": "lb", "material": "s", "note": "trägt oben die Armlehne", "pos": { "x": "i * (B - s)", "y": "0", "z": "T - lb" }, "orient": "yzx", "step": 1 },
+    { "name": "Hinterbein", "count": "2", "length": "H", "width": "lb", "material": "s", "note": "oben Kanten mit R10 runden", "pos": { "x": "i * (B - s)", "y": "0", "z": "0" }, "orient": "yzx", "step": 1 },
+    { "name": "Seitenzarge", "count": "2", "length": "sz", "width": "zh", "material": "s", "pos": { "x": "i * (B - s)", "y": "zy", "z": "lb" }, "orient": "zyx", "step": 1 },
+    { "name": "Vordere Zarge", "count": "1", "length": "qz", "width": "zh", "material": "s", "pos": { "x": "s", "y": "zy", "z": "T - lb" }, "orient": "xyz", "step": 2 },
+    { "name": "Hintere Zarge", "count": "1", "length": "qz", "width": "zh", "material": "s", "pos": { "x": "s", "y": "zy", "z": "lb - s" }, "orient": "xyz", "step": 2 },
+    { "name": "Auflageleiste", "count": "2", "length": "sz", "width": "20", "material": "s", "note": "innen bündig mit Zargen-Oberkante anleimen", "pos": { "x": "s + i * (B - 3*s)", "y": "SH - sp - 20", "z": "lb" }, "orient": "zyx", "step": 2 },
+    { "name": "Armlehne", "count": "2", "length": "T - lb - bt", "width": "lb", "material": "s", "note": "vorne Ecken R15 runden, Oberseite leicht brechen", "pos": { "x": "i * (B - s)", "y": "AH - lb", "z": "lb + bt" }, "orient": "zyx", "step": 4 },
+    { "name": "Sitz", "count": "1", "length": "qz", "width": "T - lb + s", "material": "sp", "note": "Vorderkante R20 runden, Oberseite optional 5 mm muldig schleifen", "pos": { "x": "s", "y": "SH - sp", "z": "lb - s" }, "orient": "xzy", "step": 5 },
+    { "name": "Lehnenschicht", "count": "n", "length": "B + 20", "width": "lh", "material": "sperrholz-4", "note": "Faser quer zur Biegung; über Biegeform verleimen, danach auf Breite B kappen", "pos": { "x": "-10", "y": "H - lh", "z": "lb + i * 4" }, "orient": "xyz", "step": 3 }
+  ],
+  "joints": [
+    { "name": "Zarge an Bein", "count": "8", "length": "zh", "join": "chosen", "stock": "platte", "thickness": "s" },
+    { "name": "Armlehne auf Vorderbein", "count": "2", "length": "lb", "join": "chosen", "stock": "platte", "thickness": "s" },
+    { "name": "Lehne an Hinterbein", "count": "2", "length": "lh", "join": { "consumable": "Schraube 4 × 35", "perJoint": 3 } },
+    { "name": "Armlehne durch Hinterbein", "count": "2", "length": "lb", "join": { "consumable": "Schraube 5 × 90", "perJoint": 2 } },
+    { "name": "Sitz auf Auflageleiste", "count": "2", "length": "sz", "join": { "consumable": "Schraube 4 × 30", "spacing": 150 } }
+  ],
+  "consumables": [
+    { "name": "Holzleim D3 für Schichtverleimung", "count": "1", "unit": "Flasche" },
+    { "name": "Holzstopfen 10 mm", "count": "10" },
+    { "name": "Hartwachsöl", "count": "1", "unit": "Dose" },
+    { "name": "Filzgleiter", "count": "4" }
+  ],
+  "tools": [
+    { "id": "zwingen" },
+    { "id": "bohrer-10" },
+    { "id": "bohrer-4" },
+    { "name": "Tischkreissäge oder Bandsäge zum Auftrennen der Leisten" },
+    { "name": "Biegeform für die Lehne (aus MDF-Resten, Radius ca. 450 mm)" },
+    { "name": "Oberfräse mit Abrundfräser R3 / R10" },
+    { "name": "Stichsäge für Rundungen" }
+  ],
+  "warnings": [
+    { "when": "s < 25", "text": "Gestellholz unter 25 mm: Beine und Zargen werden zu schwach, Leimholz 27 mm nehmen" },
+    { "when": "AH - SH < 170", "text": "Armlehne liegt weniger als 17 cm über der Sitzfläche" },
+    { "when": "H - lh < SH + 60", "text": "Rückenlehne beginnt fast auf Sitzhöhe, Gesamthöhe vergrößern" },
+    { "when": "AH > H - 40", "text": "Armlehne höher als die Rückenlehne" },
+    { "when": "B - 2*s < 400", "text": "Sitzbreite zwischen den Armlehnen unter 40 cm" }
+  ],
+  "notes": [
+    { "text": "Vereinfachung des Vorbilds: Beine stehen senkrecht statt schräg, Armlehne gerade statt geschwungen, Sitz als ebene Platte statt Formholz." },
+    { "text": "Leisten für Beine, Zargen und Armlehnen aus der Leimholzplatte auf 40 bzw. 60 mm Breite auftrennen; Eiche oder Esche verwenden." },
+    { "text": "Rückenlehne: Sperrholzlagen dünn mit Leim einstreichen, in die Biegeform legen, mit Zwingen alle 10 cm pressen, 24 h trocknen lassen." },
+    { "text": "Lehne verleimt und von hinten durch die Hinterbeine verschraubt: 10 mm Senkloch 15 mm tief, mit Holzstopfen verschließen." },
+    { "text": "Armlehne zuletzt: auf das Vorderbein dübeln/verbinden und von hinten durch Hinterbein und Lehne mit 5 × 90 verschrauben." },
+    { "text": "Lack: Hartwachsöl, getönt in Nussbaum, ergibt den Farbton des Vorbilds." }
+  ],
+  "example": {
+    "inputs": { "B": 560, "T": 540, "H": 770, "SH": 460, "AH": 650, "s": "leimholz-27", "sp": "leimholz-19", "n": 3 },
+    "joinType": "duebel",
+    "expectedParts": [
+      { "name": "Vorderbein", "count": 2, "length": 610, "width": 40, "thickness": 27 },
+      { "name": "Hinterbein", "count": 2, "length": 770, "width": 40, "thickness": 27 },
+      { "name": "Seitenzarge", "count": 2, "length": 460, "width": 60, "thickness": 27 },
+      { "name": "Vordere Zarge", "count": 1, "length": 506, "width": 60, "thickness": 27 },
+      { "name": "Hintere Zarge", "count": 1, "length": 506, "width": 60, "thickness": 27 },
+      { "name": "Auflageleiste", "count": 2, "length": 460, "width": 20, "thickness": 27 },
+      { "name": "Armlehne", "count": 2, "length": 488, "width": 40, "thickness": 27 },
+      { "name": "Sitz", "count": 1, "length": 506, "width": 527, "thickness": 19 },
+      { "name": "Lehnenschicht", "count": 3, "length": 580, "width": 200, "thickness": 4 }
+    ]
+  }
+}
