@@ -88,14 +88,26 @@ const nachtschrankJson = r'''{
       "count": "2",
       "length": "hk",
       "width": "T",
-      "material": "s"
+      "material": "s",
+      "pos": {
+        "x": "i * (B - s)",
+        "y": "sockel",
+        "z": "0"
+      },
+      "orient": "yzx"
     },
     {
       "name": "Boden/Deckel",
       "count": "2",
       "length": "innenB",
       "width": "T",
-      "material": "s"
+      "material": "s",
+      "pos": {
+        "x": "s",
+        "y": "sockel + i * (hk - s)",
+        "z": "0"
+      },
+      "orient": "xzy"
     },
     {
       "name": "Fachboden",
@@ -103,14 +115,26 @@ const nachtschrankJson = r'''{
       "length": "innenB - 2",
       "width": "T - 20",
       "material": "s",
-      "when": "n > 0"
+      "when": "n > 0",
+      "pos": {
+        "x": "s + 1",
+        "y": "sockel + s + (i + 1) * (hk - 2*s - n*s) / (n + 1) + i * s",
+        "z": "0"
+      },
+      "orient": "xzy"
     },
     {
       "name": "Rückwand",
       "count": "1",
       "length": "hk",
       "width": "B",
-      "material": "r"
+      "material": "r",
+      "pos": {
+        "x": "0",
+        "y": "sockel",
+        "z": "-r"
+      },
+      "orient": "yxz"
     },
     {
       "name": "Tür",
@@ -118,7 +142,13 @@ const nachtschrankJson = r'''{
       "length": "th",
       "width": "B - 4",
       "material": "s",
-      "when": "tueren == 1"
+      "when": "tueren == 1",
+      "pos": {
+        "x": "2",
+        "y": "sockel + 2",
+        "z": "T"
+      },
+      "orient": "yxz"
     },
     {
       "name": "Tür",
@@ -126,7 +156,13 @@ const nachtschrankJson = r'''{
       "length": "th",
       "width": "floor((B - 7) / 2)",
       "material": "s",
-      "when": "tueren == 2"
+      "when": "tueren == 2",
+      "pos": {
+        "x": "2 + i * (floor((B - 7) / 2) + 3)",
+        "y": "sockel + 2",
+        "z": "T"
+      },
+      "orient": "yxz"
     },
     {
       "name": "Sockelblende vorn/hinten",
@@ -134,7 +170,13 @@ const nachtschrankJson = r'''{
       "length": "B",
       "width": "sockel",
       "material": "s",
-      "when": "sockel > 0"
+      "when": "sockel > 0",
+      "pos": {
+        "x": "0",
+        "y": "0",
+        "z": "i * (T - s)"
+      },
+      "orient": "xyz"
     },
     {
       "name": "Sockelblende seitlich",
@@ -142,7 +184,13 @@ const nachtschrankJson = r'''{
       "length": "T - 2*s",
       "width": "sockel",
       "material": "s",
-      "when": "sockel > 0"
+      "when": "sockel > 0",
+      "pos": {
+        "x": "i * (B - s)",
+        "y": "0",
+        "z": "s"
+      },
+      "orient": "zyx"
     }
   ],
   "joints": [

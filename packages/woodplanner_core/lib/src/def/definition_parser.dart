@@ -311,9 +311,34 @@ class _Parser {
     final material = _str(o, 'material', path, required: false);
     final note = _str(o, 'note', path, required: false);
     final w = _cond(o, 'when', path, false);
+    PosDef? pos;
+    final pe = o['pos'];
+    if (pe != null) {
+      final pp = _sub(path, 'pos');
+      final po = _obj(pe, pp);
+      if (po != null) {
+        final x = _cond(po, 'x', pp, true);
+        final y = _cond(po, 'y', pp, true);
+        final z = _cond(po, 'z', pp, true);
+        if (x != null && y != null && z != null) pos = PosDef(x, y, z);
+      }
+    }
+    var orient = 'xzy';
+    final oe = o['orient'];
+    if (oe != null) {
+      final op = _sub(path, 'orient');
+      if (oe is String && (oe.split('')..sort()).join() == 'xyz') {
+        orient = oe;
+      } else {
+        err(op, 'orient muss eine Anordnung von x, y und z sein (z. B. "yzx")');
+      }
+    }
+    final step = _int(o, 'step', path, required: false);
+    if (step != null && step < 1) err(_sub(path, 'step'), 'Muss mindestens 1 sein');
     if (name == null || count == null || length == null) return null;
     if (_hasErrorUnder('$path.')) return null;
-    return PartDef(name, count, length, width, thickness, material, note, w);
+    return PartDef(name, count, length, width, thickness, material, note, w,
+        pos: pos, orient: orient, step: step);
   }
 
   JointDef? _joint(Object? e, String path) {

@@ -25,6 +25,7 @@ class ParamsController extends ChangeNotifier {
   late ProjectTypeDef def;
   late ProjectInput input;
   late CalcResult result;
+  late AssemblyResult assembly;
   final Map<String, String> texts = {};
   final Map<String, String> fieldErrors = {};
 
@@ -130,7 +131,11 @@ class ParamsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _recalc() => result = Calculator.calculate(def, input);
+  void _recalc() {
+    final run = Calculator.calculateRun(def, input);
+    result = run.result;
+    assembly = Assembly.layoutFromRun(def, run);
+  }
 
   void _flush() {
     _timer?.cancel();

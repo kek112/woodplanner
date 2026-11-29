@@ -82,6 +82,12 @@ final class Cond {
   const Cond(this.src, this.expr);
 }
 
+/// Position eines Teils im Zusammenbau (Formeln für x, y, z in mm; `i` = Exemplar).
+final class PosDef {
+  final Cond x, y, z;
+  const PosDef(this.x, this.y, this.z);
+}
+
 final class PartDef {
   final String name;
   final Cond count;
@@ -91,8 +97,14 @@ final class PartDef {
   final String? material;
   final String? note;
   final Cond? whenCond;
+  final PosDef? pos;
+
+  /// Buchstabe k = Achse der k-ten Größe (Länge, Breite, Stärke).
+  final String orient;
+  final int? step;
   const PartDef(this.name, this.count, this.length, this.width, this.thickness,
-      this.material, this.note, this.whenCond);
+      this.material, this.note, this.whenCond,
+      {this.pos, this.orient = 'xzy', this.step});
 }
 
 sealed class JoinMode {

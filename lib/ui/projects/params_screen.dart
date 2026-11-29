@@ -68,10 +68,7 @@ class _ParamsScreenState extends State<ParamsScreen> {
                   child: _Form(controller: c, showSummary: false)),
               const VerticalDivider(width: 1),
               Expanded(
-                child: ListenableBuilder(
-                  listenable: c,
-                  builder: (_, _) => ResultView(result: c.result),
-                ),
+                child: ResultView(controller: c),
               ),
             ],
           );
