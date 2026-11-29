@@ -278,8 +278,21 @@ class _Parser {
           }
           if (list.every((x) => x != null)) opts = list.cast<int>();
         }
+        List<String>? labels;
+        final le = o['labels'];
+        if (le != null) {
+          final lp = _sub(path, 'labels');
+          if (le is! List || le.any((x) => x is! String)) {
+            err(lp, 'Liste von Texten erwartet');
+          } else if (opts != null && le.length != opts.length) {
+            err(lp, 'Anzahl der labels (${le.length}) muss zu options (${opts.length}) passen');
+          } else {
+            labels = le.cast<String>();
+          }
+        }
         if (key == null || label == null || d == null || opts == null) return null;
-        return ChoiceParam(key, label, d, opts);
+        if (le != null && labels == null) return null;
+        return ChoiceParam(key, label, d, opts, labels: labels);
       case 'material':
         final kindName = _str(o, 'kind', path);
         MaterialKind? kind;
@@ -335,18 +348,42 @@ class _Parser {
     }
     final step = _int(o, 'step', path, required: false);
     if (step != null && step < 1) err(_sub(path, 'step'), 'Muss mindestens 1 sein');
+    HingeDef? hinges;
+    final he = o['hinges'];
+    if (he != null) {
+      final hp = _sub(path, 'hinges');
+      final ho = _obj(he, hp);
+      if (ho != null) {
+        final hc = _cond(ho, 'count', hp, true);
+        final hs = _cond(ho, 'side', hp, true);
+        final hm = _str(ho, 'mount', hp);
+        if (hc != null && hs != null && hm != null) {
+          hinges = HingeDef(count: hc, side: hs, mount: hm);
+        }
+      }
+    }
     if (name == null || count == null || length == null) return null;
     if (_hasErrorUnder('$path.')) return null;
     return PartDef(name, count, length, width, thickness, material, note, w,
-        pos: pos, orient: orient, step: step);
+        pos: pos, orient: orient, step: step, hinges: hinges);
   }
 
   JointDef? _joint(Object? e, String path) {
     final o = _obj(e, path);
     if (o == null) return null;
     final name = _str(o, 'name', path);
-    final count = _cond(o, 'count', path, true);
-    final length = _cond(o, 'length', path, true);
+    List<String>? jparts;
+    final pe = o['parts'];
+    if (pe != null) {
+      if (pe is List && pe.length == 2 && pe.every((x) => x is String && x.trim().isNotEmpty)) {
+        jparts = pe.cast<String>();
+      } else {
+        err(_sub(path, 'parts'), 'genau zwei Teilnamen erwartet');
+      }
+    }
+    final hasParts = jparts != null;
+    final count = _cond(o, 'count', path, !hasParts && pe == null);
+    final length = _cond(o, 'length', path, !hasParts && pe == null);
     final w = _cond(o, 'when', path, false);
     final joinPath = _sub(path, 'join');
     JoinMode? mode;
@@ -382,9 +419,10 @@ class _Parser {
       }
     }
     final thickness = _cond(o, 'thickness', path, isChosen);
-    if (name == null || count == null || length == null || mode == null) return null;
+    if (name == null || mode == null) return null;
+    if (!hasParts && (count == null || length == null)) return null;
     if (_hasErrorUnder('$path.')) return null;
-    return JointDef(name, count, length, mode, stock, thickness, w);
+    return JointDef(name, count, length, mode, stock, thickness, w, parts: jparts);
   }
 
   ConsumableDef? _consumable(Object? e, String path) {

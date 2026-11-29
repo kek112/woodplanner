@@ -279,9 +279,13 @@ class _Run {
   void _joint(int i, JointDef j) {
     final b = 'joints[$i]';
     if (!_active(j.whenCond, '$b.when')) return;
-    final places = _evalInt(j.count, '$b.count');
+    // Verbindungen mit `parts` ohne count/length: Zählung folgt in B2.
+    final jc = j.count;
+    final jl = j.length;
+    if (jc == null || jl == null) return;
+    final places = _evalInt(jc, '$b.count');
     if (places == null) return;
-    final length = _evalInt(j.length, '$b.length');
+    final length = _evalInt(jl, '$b.length');
     if (length == null) return;
     if (places <= 0) return;
     final mode = j.mode;
