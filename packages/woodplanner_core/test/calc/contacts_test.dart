@@ -15,7 +15,12 @@ void main() {
         () => _near(distribute(800, 6), [50, 190, 330, 470, 610, 750]));
     test('70, 2', () => _near(distribute(70, 2), [70 / 3, 140 / 3]));
     test('300, 1', () => _near(distribute(300, 1), [150]));
-    test('100, 2: Grenze laut Regel, beide bei 50', () => _near(distribute(100, 2), [50, 50]));
+    test('100, 2: zu kurz für 50-mm-Rand → gleichmäßig',
+        () => _near(distribute(100, 2), [100 / 3, 200 / 3]));
+    test('140, 3: (140−100) < 2·25 → gleichmäßig',
+        () => _near(distribute(140, 3), [35, 70, 105]));
+    test('150, 3: (150−100) = 2·25 → 50 vom Ende',
+        () => _near(distribute(150, 3), [50, 75, 100]));
     test('0 Stück', () => expect(distribute(300, 0), isEmpty));
   });
 

@@ -168,8 +168,9 @@ abstract final class Assembly {
       return AssemblyResult(const [], [
         for (var n = 0; n < lines.length; n++)
           if (def.parts[run.partSources[n]].pos == null) lines[n].name,
-      ], const [
-        tooManyBoxesWarning
+      ], [
+        tooManyBoxesWarning,
+        ...?rl?.warnings,
       ], unlocated: unlocated);
     }
     if (rl == null) {

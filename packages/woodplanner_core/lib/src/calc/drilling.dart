@@ -200,7 +200,10 @@ final class DrillingBuilder {
   Face _contactFace(PartBox b, Contact c) =>
       Face.of(c.axis, boxMax(b, c.axis).toDouble() == c.plane);
 
-  Hole _hole(PartBox box, Face face, List<double> pt, List<double?> refs,
+  /// Weltpunkte parallel zu [holes].
+  final _holePts = <List<double>>[];
+
+  void _addHole(PartBox box, Face face, List<double> pt, List<double?> refs,
       {required double diameter,
       required int? depth,
       required bool countersink,
@@ -225,7 +228,7 @@ final class DrillingBuilder {
       edges.add(e);
       dists.add(e.isMax ? mx - pt[w] : pt[w] - mn);
     }
-    return Hole(
+    holes.add(Hole(
         partNumber: box.partNumber,
         instance: box.instance,
         face: face,
@@ -239,7 +242,8 @@ final class DrillingBuilder {
         edgeB: edges[1],
         distB: dists[1],
         joint: joint,
-        note: note);
+        note: note));
+    _holePts.add([...pt]);
   }
 
   /// Verbindung [joint] mit Berührungsflächen [contacts]; [nFor] liefert die
@@ -248,7 +252,7 @@ final class DrillingBuilder {
       DrillSpec spec) {
     for (final c in contacts) {
       final n = nFor(c.length.round());
-      final positions = [for (final p in distribute(c.length, n)) c.lenStart + p];
+      var positions = [for (final p in distribute(c.length, n)) c.lenStart + p];
       final wMid = (c.widStart + c.widEnd) / 2;
       // Bezugspunkt für die Wahl der Bemaßungskanten: Mitte der Fläche.
       final refs = List<double?>.filled(3, null);
@@ -256,7 +260,12 @@ final class DrillingBuilder {
       refs[c.lenAxis] = (c.lenStart + c.lenEnd) / 2;
       refs[c.widAxis] = wMid;
       final (flat, end) = _roles(c);
-      for (final p in positions) {
+      final d = spec.diameter;
+      if (spec.kind == FastenerKind.schraube && d != null && d > 0) {
+        positions = _staggered(joint, c, flat, positions, wMid, d);
+      }
+      for (var k = 0; k < positions.length; k++) {
+        final p = positions[k];
         final pt = List<double>.filled(3, 0);
         pt[c.axis] = c.plane;
         pt[c.lenAxis] = p;
@@ -265,12 +274,61 @@ final class DrillingBuilder {
           case FastenerKind.duebel:
             _dowel(joint, c, spec, flat, end, pt, refs);
           case FastenerKind.taschenloch:
-            _pocket(joint, c, end, pt, refs, positions.length, p);
+            _pocket(joint, c, end, pt, refs, positions.length, k);
           default:
             _screw(joint, c, spec, flat, pt, refs);
         }
       }
     }
+  }
+
+  /// Versetzt eine Reihe von Durchgangsbohrungen (Ø [d]) in [flat], die
+  /// Durchgangsbohrungen einer früheren Verbindung im selben Exemplar kreuzen
+  /// würde: um Ø + 4 entlang der Länge, zuerst weg von der Bemaßungskante,
+  /// sonst zu ihr hin. Kreuzt es danach noch: Warnung.
+  List<double> _staggered(String joint, Contact c, PartBox flat,
+      List<double> positions, double wMid, double d) {
+    bool crosses(List<double> ps) {
+      for (var i = 0; i < holes.length; i++) {
+        final h = holes[i];
+        if (h.partNumber != flat.partNumber ||
+            h.instance != flat.instance ||
+            h.joint == joint ||
+            h.depth != null ||
+            h.diameter <= 0 ||
+            h.face.axis == c.axis) {
+          continue;
+        }
+        final shared = 3 - h.face.axis - c.axis;
+        final limit = d > h.diameter ? d : h.diameter;
+        for (final p in ps) {
+          final v = shared == c.lenAxis ? p : wMid;
+          if ((v - _holePts[i][shared]).abs() < limit) return true;
+        }
+      }
+      return false;
+    }
+
+    if (positions.isEmpty || !crosses(positions)) return positions;
+    final m = d / 2 + 2;
+    final la = c.lenAxis;
+    bool valid(List<double> ps) => ps.every((p) =>
+        p >= c.lenStart + m &&
+        p <= c.lenEnd - m &&
+        p >= boxMin(flat, la) + m &&
+        p <= boxMax(flat, la) - m);
+    final mn = boxMin(flat, la).toDouble(), mx = boxMax(flat, la).toDouble();
+    final ref = (c.lenStart + c.lenEnd) / 2;
+    final edgeIsMax = ref - mn > mx - ref;
+    final away = edgeIsMax ? -1.0 : 1.0;
+    for (final sign in [away, -away]) {
+      final cand = [for (final p in positions) p + sign * (d + 4)];
+      if (!valid(cand)) continue;
+      if (crosses(cand)) warn('Bohrungen kreuzen sich: ${flat.name}');
+      return cand;
+    }
+    warn('Bohrungen kreuzen sich: ${flat.name}');
+    return positions;
   }
 
   void _screw(String joint, Contact c, DrillSpec spec, PartBox flat,
@@ -282,13 +340,13 @@ final class DrillingBuilder {
     fasteners.add(Fastener(spec.kind, ept[0], ept[1], ept[2], joint));
     final d = spec.diameter;
     if (d == null) return;
-    holes.add(_hole(flat, entry, ept, refs,
+    _addHole(flat, entry, ept, refs,
         diameter: d,
         depth: null,
         countersink: spec.countersink,
         visible: _pointsAway(flat, entry),
         kind: spec.kind,
-        joint: joint));
+        joint: joint);
   }
 
   void _dowel(String joint, Contact c, DrillSpec spec, PartBox flat,
@@ -301,18 +359,18 @@ final class DrillingBuilder {
     if (flatDepth < 8) flatDepth = 8;
     final endDepth = l - flatDepth + 2;
     for (final (box, depth) in [(flat, flatDepth), (end, endDepth)]) {
-      holes.add(_hole(box, _contactFace(box, c), pt, refs,
+      _addHole(box, _contactFace(box, c), pt, refs,
           diameter: d,
           depth: depth,
           countersink: false,
           visible: false,
           kind: FastenerKind.duebel,
-          joint: joint));
+          joint: joint);
     }
   }
 
   void _pocket(String joint, Contact c, PartBox end, List<double> pt,
-      List<double?> refs, int n, double p) {
+      List<double?> refs, int n, int k) {
     final m = _thickAxis(end);
     if (m == c.axis) {
       fasteners.add(Fastener(FastenerKind.taschenloch, pt[0], pt[1], pt[2], joint));
@@ -321,22 +379,26 @@ final class DrillingBuilder {
     final face = m == 1 ? Face.unten : _towardCenter(end, m);
     final mpt = [...pt];
     mpt[m] = (face.isMax ? boxMax(end, m) : boxMin(end, m)).toDouble();
-    // Liegt die Fläche quer zur Länge, wandert die Markierung mittig (Breite).
-    if (m == c.lenAxis) mpt[c.lenAxis] = (c.lenStart + c.lenEnd) / 2;
+    // Steht die Markierungsfläche quer zur Verbindungslänge, liegen die
+    // Markierungen entlang der Breite der Fläche.
+    if (m == c.lenAxis) {
+      mpt[c.widAxis] = c.widStart + distribute(c.width, n)[k];
+    }
     fasteners.add(Fastener(FastenerKind.taschenloch, mpt[0], mpt[1], mpt[2], joint));
-    holes.add(_hole(end, face, mpt, refs,
+    _addHole(end, face, mpt, refs,
         diameter: 0,
         depth: null,
         countersink: false,
         visible: false,
         kind: FastenerKind.taschenloch,
         joint: joint,
-        note: pocketHoleNote));
+        note: pocketHoleNote);
   }
 
   /// Topfbänder an [door]: [count] Bänder, [side] 0 = Anschlag links,
   /// sonst rechts; Montageplatten am nächstliegenden Quader aus [mounts].
-  void hinges(PartBox door, int count, int side, List<PartBox> mounts) {
+  void hinges(PartBox door, int count, int side, String mountName,
+      List<PartBox> mounts) {
     if (count <= 0) return;
     final right = side != 0;
     final h = door.dy.toDouble();
@@ -354,25 +416,26 @@ final class DrillingBuilder {
         mount = m;
       }
     }
+    if (mount == null) warn('Topfband: Montageteil $mountName fehlt oder hat keine Position');
     for (final hh in hingeHeights(h, count)) {
       final y = door.y + hh;
       final pt = [cx, y, cz];
       fasteners.add(Fastener(FastenerKind.topfband, cx, y, cz, door.name));
-      holes.add(_hole(door, Face.hinten, pt, const [null, null, null],
+      _addHole(door, Face.hinten, pt, const [null, null, null],
           diameter: 35,
           depth: 13,
           countersink: false,
           visible: false,
           kind: FastenerKind.topfband,
           joint: door.name,
-          forced: {0: right ? Face.rechts : Face.links}));
+          forced: {0: right ? Face.rechts : Face.links});
       final m = mount;
       if (m == null) continue;
       final face = _towardCenter(m, 0);
       final px = (face.isMax ? m.x + m.dx : m.x).toDouble();
       final pz = (m.z + m.dz) - 37.0;
       fasteners.add(Fastener(FastenerKind.montageplatte, px, y, pz, door.name));
-      holes.add(_hole(m, face, [px, y, pz], const [null, null, null],
+      _addHole(m, face, [px, y, pz], const [null, null, null],
           diameter: 0,
           depth: null,
           countersink: false,
@@ -380,7 +443,7 @@ final class DrillingBuilder {
           kind: FastenerKind.montageplatte,
           joint: door.name,
           forced: const {2: Face.vorne},
-          note: mountPlateNote));
+          note: mountPlateNote);
     }
   }
 
@@ -388,9 +451,17 @@ final class DrillingBuilder {
   void checkEdges() {
     final names = <int, String>{for (final b in boxes) b.partNumber: b.name};
     for (final h in holes) {
-      if (h.diameter <= 0) continue;
       final box = boxes.firstWhere(
           (b) => b.partNumber == h.partNumber && b.instance == h.instance);
+      if (h.diameter <= 0) {
+        // Markierungen: Mitte muss auf der Fläche liegen (Montageplatte).
+        if (h.kind != FastenerKind.montageplatte) continue;
+        final sa = _span(box, h.edgeA.axis), sb = _span(box, h.edgeB.axis);
+        if (h.distA < 0 || h.distA > sa || h.distB < 0 || h.distB > sb) {
+          warn('Bohrung zu nah am Rand: ${names[h.partNumber]}');
+        }
+        continue;
+      }
       final limit = h.diameter / 2 + 2;
       final a = _span(box, h.edgeA.axis), b = _span(box, h.edgeB.axis);
       final da = h.distA, db = h.distB;

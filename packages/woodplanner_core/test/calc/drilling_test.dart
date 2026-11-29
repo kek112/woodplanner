@@ -260,4 +260,155 @@ void main() {
     expect(r.warnings,
         contains('Verbindung V: Seitenwand und Boden berühren sich nicht'));
   });
+
+  group('Kantholz (Werkbank-artig)', () {
+    const params =
+        '{"key":"q","label":"q","type":"length","default":70,"min":20,"max":120}';
+    const bein = '{"name":"Bein","count":1,"length":800,"material":"kantholz-70",'
+        '"orient":"yxz","pos":{"x":0,"y":0,"z":0}}';
+    const lo = '{"name":"Längszarge oben","count":1,"length":500,"material":"kantholz-70",'
+        '"orient":"xyz","pos":{"x":70,"y":730,"z":0}}';
+    const qo = '{"name":"Querzarge oben","count":1,"length":400,"material":"kantholz-70",'
+        '"orient":"zyx","pos":{"x":0,"y":730,"z":70}}';
+    const joints =
+        '{"name":"LO","parts":["Bein","Längszarge oben"],"join":"chosen","stock":"kantholz","thickness":"q"},'
+        '{"name":"QO","parts":["Bein","Querzarge oben"],"join":"chosen","stock":"kantholz","thickness":"q"}';
+    ProjectTypeDef d() => _def(params: params, parts: '$bein,$lo,$qo', joints: joints);
+
+    List<double> fromTop(AssemblyResult a, String joint) {
+      final hs = [for (final h in a.holes) if (h.joint == joint && h.partNumber == 1) h];
+      expect(hs.every((h) => h.edgeB == Face.oben || h.edgeA == Face.oben), isTrue,
+          reason: '$hs');
+      return [for (final h in hs) h.edgeA == Face.oben ? h.distA : h.distB]..sort();
+    }
+
+    test('Kreuzende Schrauben: QO-Reihe um Ø+4 versetzt, keine Warnung', () {
+      final (r, a) = _run(d());
+      final l = fromTop(a, 'LO'), q = fromTop(a, 'QO');
+      expect(l[0], closeTo(70 / 3, 1e-9));
+      expect(l[1], closeTo(140 / 3, 1e-9));
+      expect(q[0], closeTo(70 / 3 + 8, 1e-9));
+      expect(q[1], closeTo(140 / 3 + 8, 1e-9));
+      expect(a.warnings.where((w) => w.startsWith('Bohrungen kreuzen sich')), isEmpty);
+      // Verbindungsmittel folgen den Bohrungen
+      final qf = [for (final f in a.fasteners) if (f.joint == 'QO') 800 - f.y]..sort();
+      expect(qf[0], closeTo(70 / 3 + 8, 1e-9));
+      expect(_qty(r, 'Konstruktionsschraube 6 × 120'), 4);
+    });
+
+    test('Kreuzung ohne Ausweichmöglichkeit → Warnung', () {
+      // Liegende Zargen: Versatz entlang der Länge löst die Kreuzung nicht.
+      const lo20 = '{"name":"Längszarge oben","count":1,"length":500,"width":70,"thickness":20,'
+          '"orient":"xzy","pos":{"x":70,"y":780,"z":0}}';
+      const qo20 = '{"name":"Querzarge oben","count":1,"length":400,"width":70,"thickness":20,'
+          '"orient":"zxy","pos":{"x":0,"y":780,"z":70}}';
+      final (_, a) = _run(_def(params: params, parts: '$bein,$lo20,$qo20', joints: joints));
+      expect(a.warnings, contains('Bohrungen kreuzen sich: Bein'));
+    });
+
+    test('Dübel 10 × 60: Tiefe 30 im Bein, 32 in der Zarge', () {
+      final (r, a) = _run(d(), 'duebel');
+      expect(_qty(r, 'Holzdübel 10 × 60'), 4);
+      final leg = [for (final h in a.holes) if (h.partNumber == 1) h];
+      expect(leg.length, 4);
+      expect(leg.every((h) => h.diameter == 10 && h.depth == 30), isTrue);
+      final rails = [for (final h in a.holes) if (h.partNumber != 1) h];
+      expect(rails.length, 4);
+      expect(rails.every((h) => h.diameter == 10 && h.depth == 32), isTrue);
+    });
+  });
+
+  group('Montageplatte', () {
+    test('Zwei Türen: je Tür die nächstliegende Seitenwand', () {
+      const doors = '{"name":"Tür","count":2,"length":546,"width":221,"thickness":"s",'
+          '"orient":"yxz","pos":{"x":"2 + i*224","y":2,"z":"T"},'
+          '"hinges":{"count":"2","side":"i","mount":"Seitenwand"}}';
+      final (_, a) = _run(_def(
+          params: _params(b: 450, h: 550, t: 300), parts: '$_side,$doors', joints: ''));
+      final plates = [for (final h in a.holes) if (h.kind == FastenerKind.montageplatte) h];
+      expect(plates.length, 4);
+      expect(plates.where((h) => h.instance == 0).every((h) => h.face == Face.rechts),
+          isTrue);
+      expect(plates.where((h) => h.instance == 1).every((h) => h.face == Face.links),
+          isTrue);
+      expect(plates.where((h) => h.instance == 0).length, 2);
+      final cups = _holes(a, 2);
+      expect(cups.where((h) => h.instance == 0).every((h) => h.edgeA == Face.links), isTrue);
+      expect(cups.where((h) => h.instance == 1).every((h) => h.edgeA == Face.rechts), isTrue);
+      expect(a.warnings, isEmpty);
+    });
+
+    test('Montageteil fehlt → Warnung', () {
+      const door = '{"name":"Tür","count":1,"length":546,"width":446,"thickness":18,'
+          '"orient":"yxz","pos":{"x":2,"y":2,"z":300},'
+          '"hinges":{"count":"2","side":"1","mount":"Seitenwand"}}';
+      final side0 = _side.replaceFirst('"count":2,', '"count":2,"when":"0",');
+      final (_, a) = _run(_def(parts: '$side0,$door', joints: ''));
+      expect(a.warnings,
+          contains('Topfband: Montageteil Seitenwand fehlt oder hat keine Position'));
+      expect(a.holes.where((h) => h.kind == FastenerKind.montageplatte), isEmpty);
+      final noPos = '{"name":"Seitenwand","count":2,"length":"H","width":"T","thickness":"s"}';
+      final (_, b) = _run(_def(parts: '$noPos,$door', joints: ''));
+      expect(b.warnings,
+          contains('Topfband: Montageteil Seitenwand fehlt oder hat keine Position'));
+    });
+
+    test('Platte außerhalb der Anbaufläche → zu nah am Rand', () {
+      // Seitenwand nur 30 tief: 37 mm hinter der Vorderkante liegt außerhalb.
+      const door = '{"name":"Tür","count":1,"length":546,"width":446,"thickness":18,'
+          '"orient":"yxz","pos":{"x":2,"y":2,"z":"T"},'
+          '"hinges":{"count":"2","side":"1","mount":"Seitenwand"}}';
+      final (_, a) = _run(_def(
+          params: _params(b: 450, h: 550, t: 30).replaceFirst('"min":100,"max":2000},\n{"key":"s"', '"min":10,"max":2000},\n{"key":"s"'),
+          parts: '$_side,$door',
+          joints: ''));
+      expect(a.warnings, contains('Bohrung zu nah am Rand: Seitenwand'));
+    });
+  });
+
+  test('Über 500 Quader: Verbindungs-Warnungen bleiben erhalten', () {
+    const blocks = '{"name":"Klotz","count":501,"length":10,"width":10,"thickness":10,'
+        '"pos":{"x":"1000 + i*10","y":0,"z":0}}';
+    final (r, a) = _run(_def(
+        parts: '$_side,${_floor(pos: '"x":"s","y":0,"z":"T"')},$blocks'));
+    expect(a.warnings, contains(Assembly.tooManyBoxesWarning));
+    expect(a.warnings,
+        contains('Verbindung V: Seitenwand und Boden berühren sich nicht'));
+    expect(a.boxes, isEmpty);
+    expect(_qty(r, 'Spanplattenschraube 4 × 40'), 0);
+  });
+
+  test('Taschenloch auf dicker Leiste: Markierungen auf der Fläche, verschieden', () {
+    const leiste = '{"name":"Leiste","count":1,"length":100,"width":10,"thickness":30,'
+        '"orient":"xzy","pos":{"x":18,"y":0,"z":0}}';
+    const j = '{"name":"L","parts":["Seitenwand","Leiste"],"join":"chosen","stock":"platte","thickness":"s"}';
+    final (_, a) = _run(_def(parts: '$_side,$leiste', joints: j), 'taschenloch');
+    final marks = [for (final h in a.holes) if (h.kind == FastenerKind.taschenloch) h];
+    expect(marks.length, 2);
+    expect(marks.every((h) => h.face == Face.unten && h.partNumber == 2), isTrue);
+    final fs = [for (final f in a.fasteners) if (f.kind == FastenerKind.taschenloch) f];
+    expect(fs.length, 2);
+    expect(fs.every((f) => f.y == 0 && f.x == 18), isTrue);
+    expect(fs.map((f) => f.z).toSet().length, 2);
+    for (final f in fs) {
+      expect(f.z, inInclusiveRange(0, 10));
+    }
+  });
+
+  test('Feste Verbindung, 2 Flächen: Menge == Anzahl Verbindungsmittel', () {
+    const back =
+        '{"name":"Rückwand","count":1,"length":"H","width":"B","thickness":3,'
+        '"orient":"yxz","pos":{"x":0,"y":0,"z":-3}}';
+    for (final join in [
+      '{"consumable":"Schraube 3 × 16","spacing":150}',
+      '{"consumable":"Schraube 3 × 16","perJoint":5}',
+    ]) {
+      final j = '{"name":"R","parts":["Rückwand","Seitenwand"],"join":$join}';
+      final (r, a) = _run(_def(parts: '$_side,$back', joints: j));
+      final n = _qty(r, 'Schraube 3 × 16');
+      expect(n, greaterThan(0));
+      expect(a.fasteners.length, n);
+      expect(a.holes.length, n);
+    }
+  });
 }

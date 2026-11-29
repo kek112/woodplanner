@@ -192,7 +192,7 @@ class _Run {
         final count = evalFormulaInt(h.count, '$b.count', e, warnings);
         final side = evalFormulaInt(h.side, '$b.side', e, warnings);
         if (count == null || side == null) continue;
-        drill.hinges(door, count, side, mounts);
+        drill.hinges(door, count, side, h.mount, mounts);
       }
     }
   }

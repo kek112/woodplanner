@@ -134,11 +134,11 @@ int _min(int a, int b) => a < b ? a : b;
 
 /// Lage von [n] Verbindungsmitteln entlang [length], ab Längen-Anfang.
 /// n = 1: Mitte. Länge ≥ 100: erstes/letztes 50 mm vom Ende, Rest gleichmäßig.
-/// Länge < 100: Abstand Länge / (n + 1).
+/// Länge < 100 oder (Länge − 100) < (n − 1) · 25: Abstand Länge / (n + 1).
 List<double> distribute(double length, int n) {
   if (n <= 0) return const [];
   if (n == 1) return [length / 2];
-  if (length >= 100) {
+  if (length >= 100 && length - 100 >= (n - 1) * 25) {
     final step = (length - 100) / (n - 1);
     return [for (var k = 0; k < n; k++) 50 + k * step];
   }
