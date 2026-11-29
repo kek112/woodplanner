@@ -42,11 +42,12 @@ jobs:
           set -euo pipefail
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
             {
-              echo "storeFile=$RUNNER_TEMP/release.keystore"
-              echo "storePassword=$KEYSTORE_PASSWORD"
-              echo "keyAlias=$KEY_ALIAS"
-              echo "keyPassword=$KEY_PASSWORD"
+              echo "storeFile=$(esc "$RUNNER_TEMP/release.keystore")"
+              echo "storePassword=$(esc "$KEYSTORE_PASSWORD")"
+              echo "keyAlias=$(esc "$KEY_ALIAS")"
+              echo "keyPassword=$(esc "$KEY_PASSWORD")"
             } > android/key.properties
             echo "Release-Signatur aktiv."
           else

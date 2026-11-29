@@ -12,6 +12,9 @@ if (keyPropertiesFile.exists()) {
     keyPropertiesFile.inputStream().use { keyProperties.load(it) }
 }
 
+val hasRelease = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .all { !keyProperties.getProperty(it).isNullOrBlank() }
+
 android {
     namespace = "de.woodplanner"
     compileSdk = flutter.compileSdkVersion
@@ -38,7 +41,7 @@ android {
     }
 
     signingConfigs {
-        if (keyPropertiesFile.exists()) {
+        if (hasRelease) {
             create("release") {
                 storeFile = file(keyProperties.getProperty("storeFile"))
                 storePassword = keyProperties.getProperty("storePassword")
@@ -52,7 +55,7 @@ android {
         release {
             // Mit android/key.properties: Release-Schluessel. Sonst Debug-Schluessel,
             // damit `flutter run --release` ohne Einrichtung funktioniert.
-            signingConfig = if (keyPropertiesFile.exists()) {
+            signingConfig = if (hasRelease) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
