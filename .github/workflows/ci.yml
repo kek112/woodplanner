@@ -15,6 +15,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: (cd packages/woodplanner_core && dart pub get)
       - run: flutter analyze
       - name: Core-Tests
         run: dart test
@@ -36,6 +37,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: (cd packages/woodplanner_core && dart pub get)
       - run: flutter build apk --release
       - name: Release-APK darf kein INTERNET anfordern
         run: |
@@ -76,6 +78,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: (cd packages/woodplanner_core && dart pub get)
       - run: flutter build web --release --base-href /woodplanner/
       - uses: actions/upload-artifact@v4
         with:
