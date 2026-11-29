@@ -11,3 +11,6 @@ export 'src/def/static_checks.dart';
 export 'src/calc/calc_result.dart';
 export 'src/calc/calculator.dart';
 export 'src/calc/param_values.dart';
+export 'src/validate/validator.dart';
+export 'src/builtin/builtin_types.dart';
+export 'src/prompt/prompt_generator.dart';
