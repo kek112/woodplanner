@@ -60,7 +60,7 @@ object Validator {
         val warnings = mutableListOf<String>()
         val errors = probe(def, warnings)
         val ex = def.example
-        val diffs = if (ex != null && errors.isEmpty()) compareExample(def, ex) else emptyList()
+        val diffs = if (ex != null) compareExample(def, ex) else emptyList()
         return ValidationReport(def, errors, warnings, diffs, ex == null)
     }
 
@@ -83,7 +83,7 @@ object Validator {
         }
         val defWarnTexts = def.warnings.map { it.text }.toSet()
         val joinTypes = def.joinTypes.ifEmpty { listOf("") }
-        val messages = LinkedHashSet<String>()
+        val messages = LinkedHashMap<String, String>()
         for (values in combos) for (jt in joinTypes) {
             val result = Calculator.calculate(def, ProjectInput(values, jt))
             val defWarnFired = result.warnings.any { it in defWarnTexts }
@@ -92,11 +92,11 @@ object Validator {
                     if (def.joinTypes.size > 1) listOf("Verbindung=$jt") else emptyList()
                 ).joinToString(", ")
             for (w in result.warnings) {
-                if (w.startsWith("Formel in ")) messages += w + suffix
-                else if (w.endsWith(": Maß ≤ 0 mm") && !defWarnFired) messages += w.removeSuffix(" mm") + suffix
+                if (w.startsWith("Formel in ")) messages.putIfAbsent(w, w + suffix)
+                else if (w.endsWith(": Maß ≤ 0 mm") && !defWarnFired) messages.putIfAbsent(w, w.removeSuffix(" mm") + suffix)
             }
         }
-        return messages.map { DefError("probe", it) }
+        return messages.values.map { DefError("probe", it) }
     }
 
     private fun compareExample(def: ProjectTypeDef, ex: de.woodplanner.core.def.ExampleDef): List<PartDiff> {

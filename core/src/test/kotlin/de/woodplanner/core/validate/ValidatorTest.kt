@@ -12,9 +12,10 @@ class ValidatorTest {
         example: String = "",
         length: String = "B - 300",
         extraParams: String = "",
+        joinTypes: String = """["schrauben"]""",
     ) = """{"format":1,"id":"kiste","name":"Kiste","version":1,"description":"d",
         "parameters":[{"key":"B","type":"length","label":"Breite","default":400,"min":200,"max":800}$extraParams],
-        "joinTypes":["schrauben"],"derived":{},
+        "joinTypes":$joinTypes,"derived":{},
         "parts":[{"name":"Seite","count":2,"length":"$length","width":"400","thickness":"18"}],
         "joints":[],"consumables":[],"tools":[],
         "warnings":[$warnings],"notes":[]$example}"""
@@ -89,5 +90,41 @@ class ValidatorTest {
         val extra = (1..9).joinToString("") { n -> """,{"key":"P$n","type":"length","label":"p","default":100,"min":50,"max":200}""" }
         val r = Validator.validate(json(length = "B", extraParams = extra), emptySet())
         assertTrue(r.warnings.any { it.contains("einzeln") }, r.toString())
+    }
+
+    @Test fun exampleComparedDespiteProbeError() {
+        val r = Validator.validate(json(example = ex(999)), emptySet())
+        assertTrue(r.errors.any { it.path == "probe" })
+        assertEquals(1, r.exampleDiffs.size)
+        assertFalse(r.canSave)
+    }
+
+    @Test fun oneProbeErrorPerPart() {
+        val extra = """,{"key":"H","type":"length","label":"h","default":100,"min":50,"max":200},{"key":"T","type":"length","label":"t","default":100,"min":50,"max":200}"""
+        val r = Validator.validate(json(extraParams = extra), emptySet())
+        val probe = r.errors.filter { it.path == "probe" }
+        assertEquals(1, probe.size, probe.toString())
+        assertTrue(probe.single().message.startsWith("Seite: Maß ≤ 0 bei B=200"), probe.single().message)
+    }
+
+    @Test fun formulaErrorIsProbeError() {
+        val r = Validator.validate(json(length = "B / (B - B)"), emptySet())
+        val probe = r.errors.filter { it.path == "probe" }
+        assertEquals(1, probe.size, r.toString())
+        assertTrue(probe.single().message.startsWith("Formel in "), probe.single().message)
+        assertTrue(probe.single().message.contains(" bei B="), probe.single().message)
+    }
+
+    @Test fun joinTypeSuffixWhenSeveral() {
+        val r = Validator.validate(json(joinTypes = """["schrauben","duebel"]"""), emptySet())
+        assertTrue(r.errors.single { it.path == "probe" }.message.endsWith(", Verbindung=schrauben"), r.toString())
+    }
+
+    @Test fun feedbackMissingAndExtraLines() {
+        val e = ""","example":{"inputs":{"B":700},"expectedParts":[{"name":"Boden","count":1,"length":10,"width":10,"thickness":10}]}"""
+        val r = Validator.validate(json(length = "B", example = e), emptySet())
+        val fb = r.toAiFeedback()
+        assertTrue(fb.contains("- Beispiel, Teil \"Boden\": berechnet: fehlt"), fb)
+        assertTrue(fb.contains("- Beispiel, Teil \"Seite\": erwartet: nicht im Beispiel"), fb)
     }
 }
