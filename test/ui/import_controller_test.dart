@@ -67,4 +67,28 @@ void main() {
     expect(c.aiFeedback(), startsWith('Die App hat beim Prüfen'));
     expect(await c.confirmAndSave(), isFalse);
   });
+
+  test('Gleiche oder ältere Version: replaceInfo warnt', () async {
+    c.setText(_custom('mein-schrank', version: 3));
+    await c.validate();
+    await c.confirmAndSave();
+    final c2 = ImportController(store);
+    c2.setText(_custom('mein-schrank', version: 2));
+    await c2.validate();
+    expect(c2.replaceInfo, 'Ersetzt Version 3 durch Version 2 (nicht neuer!)');
+    c2.setText(_custom('mein-schrank', version: 3));
+    await c2.validate();
+    expect(c2.replaceInfo, 'Ersetzt Version 3 durch Version 3 (nicht neuer!)');
+  });
+
+  test('validate verwirft Ergebnis, wenn der Text inzwischen geändert wurde',
+      () async {
+    c.setText(_custom('mein-schrank'));
+    final pending = c.validate();
+    c.setText('neuer Text');
+    await pending;
+    expect(c.text, 'neuer Text');
+    expect(c.report, isNull);
+    expect(c.preview, isNull);
+  });
 }

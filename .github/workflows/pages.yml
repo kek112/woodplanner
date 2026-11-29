@@ -29,7 +29,9 @@ jobs:
         run: dart test
         working-directory: packages/woodplanner_core
       - run: flutter test
-      - run: flutter build web --release --base-href /woodplanner/
+      - run: flutter build web --release --base-href /woodplanner/ --no-web-resources-cdn --web-content-hash
+      - name: Web-Build offline-fähig (lokale Engine, sw.js, kein gstatic.com)
+        run: scripts/check_web_offline_build.sh build/web
       - name: SPA-Fallback und .nojekyll
         run: |
           set -euo pipefail

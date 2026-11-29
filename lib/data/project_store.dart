@@ -16,6 +16,42 @@ class StoredProject {
       this.id, this.name, this.typeId, this.inputJson, this.createdAt, this.updatedAt);
 }
 
+/// Ergebnis von [ProjectStore.load].
+sealed class ProjectLoad {
+  const ProjectLoad();
+}
+
+/// Projekt und Typ sind vorhanden.
+class ProjectLoaded extends ProjectLoad {
+  final ProjectTypeDef def;
+  final ProjectInput input;
+  const ProjectLoaded(this.def, this.input);
+}
+
+/// Das Projekt existiert nicht (mehr).
+class ProjectMissing extends ProjectLoad {
+  const ProjectMissing();
+}
+
+/// Das Projekt existiert, sein Typ fehlt oder ist beschädigt.
+class ProjectTypeMissing extends ProjectLoad {
+  final String typeId;
+  const ProjectTypeMissing(this.typeId);
+}
+
+StoredProject? _toProject(int key, Map<String, Object?> v) {
+  final name = v['name'], typeId = v['typeId'], inputJson = v['inputJson'];
+  final createdAt = v['createdAt'], updatedAt = v['updatedAt'];
+  if (name is! String ||
+      typeId is! String ||
+      inputJson is! String ||
+      createdAt is! int ||
+      updatedAt is! int) {
+    return null;
+  }
+  return StoredProject(key, name, typeId, inputJson, createdAt, updatedAt);
+}
+
 class ProjectStore {
   final Database _db;
   final TypeStore _types;
@@ -28,15 +64,7 @@ class ProjectStore {
       .query(finder: Finder(sortOrders: [SortOrder('updatedAt', false)]))
       .onSnapshots(_db)
       .map((snaps) => [
-            for (final s in snaps)
-              StoredProject(
-                s.key,
-                s.value['name'] as String,
-                s.value['typeId'] as String,
-                s.value['inputJson'] as String,
-                s.value['createdAt'] as int,
-                s.value['updatedAt'] as int,
-              ),
+            for (final s in snaps) ?_toProject(s.key, s.value),
           ]);
 
   Future<int> create(String name, String typeId) async {
@@ -52,18 +80,21 @@ class ProjectStore {
     });
   }
 
-  Future<(ProjectTypeDef, ProjectInput)?> load(int id) async {
+  Future<ProjectLoad> load(int id) async {
     final v = await projectsStore.record(id).get(_db);
-    if (v == null) return null;
-    final entry = await _types.get(v['typeId'] as String);
-    if (entry == null) return null;
+    if (v == null) return const ProjectMissing();
+    final typeId = v['typeId'];
+    if (typeId is! String) return const ProjectTypeMissing('');
+    final entry = await _types.get(typeId);
+    if (entry == null) return ProjectTypeMissing(typeId);
     ProjectInput stored;
+    final json = v['inputJson'];
     try {
-      stored = ParamValuesCodec.decode(v['inputJson'] as String);
+      stored = json is String ? ParamValuesCodec.decode(json) : defaults(entry.def);
     } on FormatException {
       stored = defaults(entry.def);
     }
-    return (entry.def, reconcile(entry.def, stored));
+    return ProjectLoaded(entry.def, reconcile(entry.def, stored));
   }
 
   Future<void> update(int id, ProjectInput input) => projectsStore.record(id).update(_db, {

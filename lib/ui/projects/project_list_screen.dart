@@ -16,6 +16,9 @@ String _date(int ms) {
 class ProjectListScreen extends StatelessWidget {
   const ProjectListScreen({super.key});
 
+  void _snack(BuildContext context, String msg) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(msg)));
+
   Future<String?> _askName(BuildContext context, String initial,
       {String title = 'Projektname'}) {
     return showDialog<String>(
@@ -34,7 +37,13 @@ class ProjectListScreen extends StatelessWidget {
     if (entry == null || !context.mounted) return;
     final name = await _askName(context, entry.def.name);
     if (name == null || !context.mounted) return;
-    final id = await s.projects.create(name, typeId);
+    final int id;
+    try {
+      id = await s.projects.create(name, typeId);
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Speichern fehlgeschlagen');
+      return;
+    }
     if (!context.mounted) return;
     await nav.push(MaterialPageRoute<void>(
         builder: (_) => ParamsScreen(projectId: id, projectName: name)));
@@ -43,7 +52,12 @@ class ProjectListScreen extends StatelessWidget {
   Future<void> _rename(BuildContext context, StoredProject p) async {
     final store = AppServices.of(context).projects;
     final name = await _askName(context, p.name, title: 'Umbenennen');
-    if (name != null) await store.rename(p.id, name);
+    if (name == null) return;
+    try {
+      await store.rename(p.id, name);
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Speichern fehlgeschlagen');
+    }
   }
 
   Future<void> _delete(BuildContext context, StoredProject p) async {
@@ -63,7 +77,12 @@ class ProjectListScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await store.delete(p.id);
+    if (ok != true) return;
+    try {
+      await store.delete(p.id);
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Löschen fehlgeschlagen');
+    }
   }
 
   @override
@@ -90,6 +109,7 @@ class ProjectListScreen extends StatelessWidget {
       body: StreamBuilder<List<TypeEntry>>(
         stream: s.types.watchTypes(),
         builder: (context, typeSnap) {
+          final typesLoaded = typeSnap.hasData;
           final names = {
             for (final e in typeSnap.data ?? const <TypeEntry>[])
               e.def.id: e.def.name,
@@ -121,7 +141,7 @@ class ProjectListScreen extends StatelessWidget {
                           const EdgeInsets.symmetric(horizontal: 16),
                       title: Text(p.name, style: t.titleLarge),
                       subtitle: Text(
-                          '${names[p.typeId] ?? p.typeId} · ${_date(p.updatedAt)}'),
+                          '${typesLoaded ? names[p.typeId] ?? 'Typ fehlt' : '…'} · ${_date(p.updatedAt)}'),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                             builder: (_) => ParamsScreen(

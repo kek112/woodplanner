@@ -22,8 +22,11 @@ class ImportController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Prüft den aktuellen Text. Ändert sich der Text, während die Prüfung
+  /// läuft, wird das Ergebnis verworfen.
   Future<void> validate() async {
-    final r = Validator.validate(text, reservedIds: BuiltinTypes.ids);
+    final input = text;
+    final r = Validator.validate(input, reservedIds: BuiltinTypes.ids);
     final def = r.def;
     CalcResult? pv;
     String? info;
@@ -31,9 +34,12 @@ class ImportController extends ChangeNotifier {
       pv = Calculator.calculate(def, defaults(def));
       final existing = await store.get(def.id);
       if (existing != null && !existing.builtin) {
-        info = 'Ersetzt Version ${existing.def.version} durch Version ${def.version}';
+        final notNewer = def.version <= existing.def.version;
+        info = 'Ersetzt Version ${existing.def.version} durch Version ${def.version}'
+            '${notNewer ? ' (nicht neuer!)' : ''}';
       }
     }
+    if (text != input) return;
     report = r;
     preview = pv;
     replaceInfo = info;

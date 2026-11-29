@@ -81,7 +81,12 @@ class TypesScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await store.delete(e.def.id);
+    if (ok != true) return;
+    try {
+      await store.delete(e.def.id);
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Löschen fehlgeschlagen');
+    }
   }
 
   @override

@@ -44,7 +44,18 @@ class _ParamsScreenState extends State<ParamsScreen> {
     final c = _c;
     Widget body;
     if (_error != null) {
-      body = const Center(child: Text('Projekt nicht gefunden'));
+      final e = _error;
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            e is ProjectLoadError && e.typeMissing
+                ? 'Der Projekttyp dieses Projekts fehlt oder ist beschädigt.'
+                : 'Projekt nicht gefunden',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     } else if (c == null || !c.isLoaded) {
       body = const Center(child: CircularProgressIndicator());
     } else {

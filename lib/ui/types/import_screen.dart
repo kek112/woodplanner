@@ -54,7 +54,17 @@ class _ImportScreenState extends State<ImportScreen> {
       );
       if (ok != true) return;
     }
-    if (await c.confirmAndSave() && mounted) {
+    bool saved;
+    try {
+      saved = await c.confirmAndSave();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Speichern fehlgeschlagen')));
+      }
+      return;
+    }
+    if (saved && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Typ gespeichert')));
       Navigator.of(context).pop();

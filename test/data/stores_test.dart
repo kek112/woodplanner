@@ -18,6 +18,12 @@ ValidationReport _report(String json) {
   return r;
 }
 
+Future<ProjectLoaded> _loaded(ProjectStore projects, int id) async {
+  final r = await projects.load(id);
+  expect(r, isA<ProjectLoaded>());
+  return r as ProjectLoaded;
+}
+
 void main() {
   late Database db;
   late TypeStore types;
@@ -35,9 +41,9 @@ void main() {
 
   test('create then load returns defaults', () async {
     final id = await projects.create('A', 'sideboard');
-    final r = (await projects.load(id))!;
-    expect(r.$1.id, 'sideboard');
-    expect(r.$2, defaults(BuiltinTypes.get('sideboard')!));
+    final r = await _loaded(projects, id);
+    expect(r.def.id, 'sideboard');
+    expect(r.input, defaults(BuiltinTypes.get('sideboard')!));
   });
 
   test('update/load round trip', () async {
@@ -46,28 +52,28 @@ void main() {
     final input = defaults(def).copyWith(
         values: {...defaults(def).values, 'B': const NumValue(1800)});
     await projects.update(id, input);
-    expect((await projects.load(id))!.$2, input);
+    expect((await _loaded(projects, id)).input, input);
   });
 
   test('renamed parameter in new custom version is reconciled', () async {
     await types.save(_report(_custom('mein-schrank')));
     final id = await projects.create('C', 'mein-schrank');
-    final def = (await projects.load(id))!.$1;
+    final def = (await _loaded(projects, id)).def;
     await projects.update(
         id,
         defaults(def).copyWith(
             values: {...defaults(def).values, 'B': const NumValue(1800)}));
     await types.save(_report(_custom('mein-schrank', version: 2, key: 'BR')));
-    final r = (await projects.load(id))!;
-    expect(r.$1.version, 2);
-    expect(r.$2.values.containsKey('B'), isFalse);
-    expect(r.$2.values['BR'], defaults(r.$1).values['BR']);
+    final r = await _loaded(projects, id);
+    expect(r.def.version, 2);
+    expect(r.input.values.containsKey('B'), isFalse);
+    expect(r.input.values['BR'], defaults(r.def).values['BR']);
   });
 
   test('corrupt inputJson yields defaults', () async {
     final id = await projects.create('A', 'sideboard');
     await projectsStore.record(id).update(db, {'inputJson': '{kaputt'});
-    expect((await projects.load(id))!.$2,
+    expect((await _loaded(projects, id)).input,
         defaults(BuiltinTypes.get('sideboard')!));
   });
 
@@ -76,7 +82,7 @@ void main() {
     final id = await projects.create('C', 'mein-schrank');
     expect(await types.projectCount('mein-schrank'), 1);
     await types.delete('mein-schrank');
-    expect(await projects.load(id), isNull);
+    expect(await projects.load(id), isA<ProjectMissing>());
     expect(await types.projectCount('mein-schrank'), 0);
     expect(await types.get('mein-schrank'), isNull);
   });
@@ -106,5 +112,29 @@ void main() {
     expect(list.first.name, 'A2');
     await projects.delete(a);
     expect((await projects.watchProjects().first).map((p) => p.id), [b]);
+  });
+
+  test('load: fehlendes Projekt vs. kaputter Typ', () async {
+    expect(await projects.load(999), isA<ProjectMissing>());
+    await types.save(_report(_custom('mein-schrank')));
+    final id = await projects.create('C', 'mein-schrank');
+    await customTypesStore.record('mein-schrank').update(db, {'json': '{kaputt'});
+    expect(await projects.load(id), isA<ProjectTypeMissing>());
+    await customTypesStore.record('mein-schrank').delete(db);
+    expect(await projects.load(id), isA<ProjectTypeMissing>());
+  });
+
+  test('watchProjects überspringt Datensätze mit falschen Feldtypen', () async {
+    final a = await projects.create('A', 'sideboard');
+    await projectsStore.add(db, {
+      'name': 42,
+      'typeId': 'sideboard',
+      'inputJson': '{}',
+      'createdAt': 'gestern',
+      'updatedAt': 0,
+    });
+    await projectsStore.add(db, {'name': 'ohne Rest'});
+    final list = await projects.watchProjects().first;
+    expect(list.map((p) => p.id).toList(), [a]);
   });
 }

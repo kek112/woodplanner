@@ -6,6 +6,15 @@ import 'package:woodplanner_core/woodplanner_core.dart';
 import '../../data/project_store.dart';
 import 'mm_input.dart';
 
+/// Projekt konnte nicht geladen werden; [result] sagt, warum.
+class ProjectLoadError implements Exception {
+  final ProjectLoad result;
+  const ProjectLoadError(this.result);
+  bool get typeMissing => result is ProjectTypeMissing;
+  @override
+  String toString() => typeMissing ? 'Projekttyp fehlt' : 'Projekt nicht gefunden';
+}
+
 class ParamsController extends ChangeNotifier {
   static const _debounce = Duration(milliseconds: 300);
 
@@ -25,12 +34,18 @@ class ParamsController extends ChangeNotifier {
 
   ParamsController(this.store, this.projectId);
 
-  /// Wirft [StateError], wenn das Projekt nicht (mehr) existiert.
+  /// Wirft [ProjectLoadError], wenn Projekt oder Typ fehlen.
   Future<void> load() async {
     final r = await store.load(projectId);
-    if (r == null) throw StateError('Projekt $projectId nicht gefunden');
-    def = r.$1;
-    input = r.$2;
+    final ProjectLoaded ok;
+    switch (r) {
+      case ProjectLoaded():
+        ok = r;
+      case ProjectMissing() || ProjectTypeMissing():
+        throw ProjectLoadError(r);
+    }
+    def = ok.def;
+    input = ok.input;
     texts.clear();
     for (final p in def.parameters) {
       final v = input.values[p.key];

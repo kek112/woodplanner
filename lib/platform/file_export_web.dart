@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:js_interop';
@@ -18,5 +19,8 @@ Future<void> exportTextFile(String fileName, String content) async {
   web.document.body!.append(a);
   a.click();
   a.remove();
-  web.URL.revokeObjectURL(url);
+  // Manche Browser starten den Download erst asynchron; sofortiges
+  // Freigeben der URL kann ihn abbrechen.
+  unawaited(Future<void>.delayed(const Duration(seconds: 1),
+      () => web.URL.revokeObjectURL(url)));
 }

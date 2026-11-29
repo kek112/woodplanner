@@ -53,6 +53,19 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Offline-Betrieb: eigener Service Worker (web/sw.js), relativ zur
+    // base href registriert. ?v= wechselt mit jedem Build, damit der
+    // Browser eine neue Version installiert.
+    var woodplannerBuild = {{flutter_service_worker_version}};
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker
+          .register('sw.js?v=' + encodeURIComponent(woodplannerBuild))
+          .catch(function (e) { console.warn('Service Worker:', e); });
+      });
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
