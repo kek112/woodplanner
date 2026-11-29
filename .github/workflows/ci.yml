@@ -39,10 +39,25 @@ jobs:
       - run: flutter build apk --release
       - name: Release-APK darf kein INTERNET anfordern
         run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::APK nicht gefunden: $APK"
+            exit 1
+          fi
           AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
-          "$AAPT" dump permissions build/app/outputs/flutter-apk/app-release.apk | tee permissions.txt
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt nicht gefunden unter $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          "$AAPT" dump permissions "$APK" > permissions.txt
+          cat permissions.txt
+          if ! grep -q '^package:' permissions.txt; then
+            echo "::error::aapt-Ausgabe unvollstaendig (kein package:)"
+            exit 1
+          fi
           if grep -q 'android.permission.INTERNET' permissions.txt; then
-            echo "Release-APK fordert INTERNET an" >&2
+            echo "::error::Release-APK fordert INTERNET an"
             exit 1
           fi
       - uses: actions/upload-artifact@v4

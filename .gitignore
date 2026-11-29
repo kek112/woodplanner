@@ -20,8 +20,6 @@ captures/
 /build/
 **/doc/api/
 *.log
-*.iml
-.idea/
 *.class
 *.pyc
 # Generierte Plugin-Registrierung
