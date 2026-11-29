@@ -5,18 +5,24 @@ on:
   pull_request:
 
 jobs:
-  core:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:test
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - name: Core-Tests
+        run: dart test
+        working-directory: packages/woodplanner_core
+      - run: flutter test
 
-  app:
+  android:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,23 +30,39 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest
-      - name: Merged manifest must not request INTERNET
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - name: Release-APK darf kein INTERNET anfordern
         run: |
-          manifests=$(find app/build/intermediates -path '*merged_manifest*/debug/*' -name AndroidManifest.xml)
-          if [ -z "$manifests" ]; then
-            echo "::error::No merged debug AndroidManifest.xml found under app/build/intermediates"
-            exit 1
-          fi
-          echo "Checking: $manifests"
-          if grep -n 'android.permission.INTERNET' $manifests; then
-            echo "::error::Merged manifest contains android.permission.INTERNET"
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$AAPT" dump permissions build/app/outputs/flutter-apk/app-release.apk | tee permissions.txt
+          if grep -q 'android.permission.INTERNET' permissions.txt; then
+            echo "Release-APK fordert INTERNET an" >&2
             exit 1
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: woodplanner-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          name: woodplanner-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --base-href /woodplanner/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: woodplanner-web
+          path: build/web

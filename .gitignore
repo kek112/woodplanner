@@ -9,3 +9,20 @@ captures/
 .cxx/
 .kotlin/
 .superpowers/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+**/doc/api/
+*.log
+*.iml
+.idea/
+*.class
+*.pyc
+# Generierte Plugin-Registrierung
+**/generated_plugin_registrant.*
