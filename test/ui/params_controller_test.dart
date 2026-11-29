@@ -49,4 +49,22 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect((await store.load(id))!.$2.values['B'], const NumValue(1300));
   });
+
+  test('Wert außerhalb des Bereichs warnt, blockiert nicht', () async {
+    c.onText('B', '99999');
+    expect(c.fieldErrors['B'], isNull);
+    expect(c.input.values['B'], const NumValue(99999));
+    expect(c.result.warnings, contains('Breite liegt außerhalb 200–3000 mm'));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((await store.load(id))!.$2.values['B'], const NumValue(99999));
+  });
+
+  test('Dispose sofort nach Änderung speichert den Wert', () async {
+    c.onText('B', '1300');
+    c.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect((await store.load(id))!.$2.values['B'], const NumValue(1300));
+    c = ParamsController(store, id);
+    await c.load();
+  });
 }

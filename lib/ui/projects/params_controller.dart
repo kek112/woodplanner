@@ -20,6 +20,7 @@ class ParamsController extends ChangeNotifier {
   final Map<String, String> fieldErrors = {};
 
   Timer? _timer;
+  bool _disposed = false;
   bool _dirty = false;
 
   ParamsController(this.store, this.projectId);
@@ -41,7 +42,7 @@ class ParamsController extends ChangeNotifier {
     }
     _recalc();
     isLoaded = true;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   ParamDef _param(String key) => def.parameters.firstWhere((p) => p.key == key);
@@ -56,16 +57,12 @@ class ParamsController extends ChangeNotifier {
       case LengthParam():
         if (n == null) {
           error = 'Bitte ganze Millimeter eingeben';
-        } else if (n < p.min || n > p.max) {
-          error = 'Wert zwischen ${p.min} und ${p.max} mm eingeben';
         } else {
           ok = true;
         }
       case IntParam():
         if (n == null) {
           error = 'Bitte eine ganze Zahl eingeben';
-        } else if (n < p.min || n > p.max) {
-          error = 'Wert zwischen ${p.min} und ${p.max} eingeben';
         } else {
           ok = true;
         }
@@ -125,11 +122,12 @@ class ParamsController extends ChangeNotifier {
     _timer = null;
     if (!_dirty) return;
     _dirty = false;
-    unawaited(store.update(projectId, input));
+    unawaited(store.update(projectId, input).catchError((Object _) {}));
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _flush();
     super.dispose();
   }
