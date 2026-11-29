@@ -1,0 +1,136 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:woodplanner_core/woodplanner_core.dart';
+
+import '../../data/project_store.dart';
+import 'mm_input.dart';
+
+class ParamsController extends ChangeNotifier {
+  static const _debounce = Duration(milliseconds: 300);
+
+  final ProjectStore store;
+  final int projectId;
+
+  bool isLoaded = false;
+  late ProjectTypeDef def;
+  late ProjectInput input;
+  late CalcResult result;
+  final Map<String, String> texts = {};
+  final Map<String, String> fieldErrors = {};
+
+  Timer? _timer;
+  bool _dirty = false;
+
+  ParamsController(this.store, this.projectId);
+
+  /// Wirft [StateError], wenn das Projekt nicht (mehr) existiert.
+  Future<void> load() async {
+    final r = await store.load(projectId);
+    if (r == null) throw StateError('Projekt $projectId nicht gefunden');
+    def = r.$1;
+    input = r.$2;
+    texts.clear();
+    for (final p in def.parameters) {
+      final v = input.values[p.key];
+      if (v is NumValue && (p is LengthParam || p is IntParam)) {
+        texts[p.key] = '${v.value}';
+      } else if (v is MatValue && v.materialId == null) {
+        texts[p.key] = '${v.customMm ?? ''}';
+      }
+    }
+    _recalc();
+    isLoaded = true;
+    notifyListeners();
+  }
+
+  ParamDef _param(String key) => def.parameters.firstWhere((p) => p.key == key);
+
+  void onText(String key, String text) {
+    texts[key] = text;
+    final p = _param(key);
+    final n = parseMm(text);
+    String? error;
+    var ok = false;
+    switch (p) {
+      case LengthParam():
+        if (n == null) {
+          error = 'Bitte ganze Millimeter eingeben';
+        } else if (n < p.min || n > p.max) {
+          error = 'Wert zwischen ${p.min} und ${p.max} mm eingeben';
+        } else {
+          ok = true;
+        }
+      case IntParam():
+        if (n == null) {
+          error = 'Bitte eine ganze Zahl eingeben';
+        } else if (n < p.min || n > p.max) {
+          error = 'Wert zwischen ${p.min} und ${p.max} eingeben';
+        } else {
+          ok = true;
+        }
+      case MaterialParam():
+        if (n == null || n < 1) {
+          error = 'Bitte ganze Millimeter eingeben';
+        } else {
+          ok = true;
+        }
+      case BoolParam() || ChoiceParam():
+        return;
+    }
+    if (!ok) {
+      fieldErrors[key] = error!;
+      notifyListeners();
+      return;
+    }
+    fieldErrors.remove(key);
+    if (p is MaterialParam) {
+      _set(key, MatValue(null, n, p.kind));
+    } else {
+      _set(key, NumValue(n!));
+    }
+  }
+
+  /// Schalter und Auswahl.
+  void onNumber(String key, int value) => _set(key, NumValue(value));
+
+  void onMaterial(String key, MatValue v) {
+    fieldErrors.remove(key);
+    if (v.materialId == null) texts[key] = '${v.customMm ?? ''}';
+    _set(key, v);
+  }
+
+  void onJoinType(String id) {
+    input = input.copyWith(joinType: id);
+    _changed();
+  }
+
+  void _set(String key, ParamValue v) {
+    input = input.copyWith(values: {...input.values, key: v});
+    _changed();
+  }
+
+  void _changed() {
+    _recalc();
+    _dirty = true;
+    _timer?.cancel();
+    _timer = Timer(_debounce, _flush);
+    notifyListeners();
+  }
+
+  void _recalc() => result = Calculator.calculate(def, input);
+
+  void _flush() {
+    _timer?.cancel();
+    _timer = null;
+    if (!_dirty) return;
+    _dirty = false;
+    unawaited(store.update(projectId, input));
+  }
+
+  @override
+  void dispose() {
+    _flush();
+    super.dispose();
+  }
+}
