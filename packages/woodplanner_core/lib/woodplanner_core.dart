@@ -4,3 +4,7 @@ library;
 export 'src/catalog/catalog.dart';
 export 'src/expr/expr.dart';
 export 'src/expr/expr_parser.dart';
+export 'src/def/definition_parser.dart';
+export 'src/def/json_extract.dart';
+export 'src/def/project_type_def.dart';
+export 'src/def/static_checks.dart';
