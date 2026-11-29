@@ -34,6 +34,25 @@ List<Hole> holes(CalcResult r, AssemblyResult a, String part,
           h
     ];
 
+/// Alle Bohrungen (echte und interne) je Exemplar: keine zwei treffen sich.
+void expectNoMeeting(AssemblyResult a) {
+  final all = [...a.holes, ...a.internalHoles];
+  final met = <String>[];
+  for (final b in a.boxes) {
+    final hs = [
+      for (final h in all)
+        if (h.partNumber == b.partNumber && h.instance == b.instance && h.diameter > 0) h
+    ];
+    for (var i = 0; i < hs.length; i++) {
+      for (var j = i + 1; j < hs.length; j++) {
+        if (hs[i].joint == hs[j].joint) continue;
+        if (holesMeet(b, hs[i], hs[j])) met.add('${b.name}#${b.instance}: ${hs[i]} / ${hs[j]}');
+      }
+    }
+  }
+  expect(met, isEmpty);
+}
+
 void main() {
   group('Sideboard', () {
     test('Mengen und Topfbänder', () {
@@ -127,6 +146,42 @@ void main() {
       expect(q.every((x) => (x - 70 / 3 - 8).abs() < 1e-6 || (x - 140 / 3 - 8).abs() < 1e-6),
           isTrue,
           reason: '$q');
+    });
+  });
+
+  group('Schrauben im zweiten Teil (interne Bohrungen)', () {
+    for (final id in ['sideboard', 'nachtschrank']) {
+      test('$id Sockel 100: Rückwand- und Sockelschrauben im Boden', () {
+        final (r, a) = run(id, v: {'sockel': 100});
+        final boden = num(r, 'Boden/Deckel');
+        final rw = [
+          for (final h in a.internalHoles)
+            if (h.partNumber == boden && h.joint == 'Rückwand an Boden/Deckel') h
+        ];
+        expect(rw, isNotEmpty);
+        expect(rw.every((h) => h.internal && h.diameter == 2 && h.depth == 13), isTrue,
+            reason: '$rw');
+        expect(a.holes.every((h) => !h.internal), isTrue);
+        expectNoMeeting(a);
+        expect(a.warnings.where((w) => w.startsWith('Bohrungen kreuzen sich')), isEmpty);
+        expect(cons(r, 'Schraube 4 × 30'), id == 'sideboard' ? 12 : 4);
+        expect(cons(r, 'Schraube 3 × 16'), id == 'sideboard' ? 32 : 14);
+      });
+    }
+
+    test('werkbank mit Ablage: Beinschrauben und Ablageschrauben in der Zarge', () {
+      final (r, a) = run('werkbank');
+      final qz = num(r, 'Querzarge unten');
+      final leg = [
+        for (final h in a.internalHoles)
+          if (h.partNumber == qz && h.joint == 'Querzarge unten an Bein') h
+      ];
+      expect(leg, isNotEmpty);
+      expect(leg.every((h) => h.diameter == 5 && h.depth == 50), isTrue, reason: '$leg');
+      expectNoMeeting(a);
+      expect(a.warnings.where((w) => w.startsWith('Bohrungen kreuzen sich')), isEmpty);
+      expect(cons(r, 'Konstruktionsschraube 6 × 120'), 32);
+      expect(cons(r, 'Schraube 4 × 40'), 16);
     });
   });
 

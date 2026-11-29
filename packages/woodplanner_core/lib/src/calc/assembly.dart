@@ -51,10 +51,15 @@ final class AssemblyResult {
 
   /// Verbindungen ohne Lage (ohne `parts` oder mit Teil ohne Position).
   final List<String> unlocated;
+
+  /// Interne Bohrungen (Schraubenweg im zweiten Teil, [Hole.internal]); nicht
+  /// im Bohrplan, nur für Prüfungen.
+  final List<Hole> internalHoles;
   const AssemblyResult(this.boxes, this.unplaced, this.warnings,
       {this.fasteners = const [],
       this.holes = const [],
-      this.unlocated = const []});
+      this.unlocated = const [],
+      this.internalHoles = const []});
 }
 
 /// Quader eines Durchlaufs (ohne Obergrenze), siehe [computeBoxes].
@@ -76,8 +81,10 @@ final class RunLayout {
   /// Warnungen zu Lage und Bohrungen (berühren sich nicht, zu nah am Rand, …).
   final List<String> warnings;
   final List<String> unlocated;
+  final List<Hole> internalHoles;
   const RunLayout(
-      this.boxes, this.fasteners, this.holes, this.warnings, this.unlocated);
+      this.boxes, this.fasteners, this.holes, this.warnings, this.unlocated,
+      {this.internalHoles = const []});
 }
 
 /// Berechnet die Quader aller Teilzeilen mit `pos`. Wirft nie.
@@ -179,6 +186,9 @@ abstract final class Assembly {
     }
     return AssemblyResult(
         rl.boxes.boxes, rl.boxes.unplaced, [...rl.boxes.warnings, ...rl.warnings],
-        fasteners: rl.fasteners, holes: rl.holes, unlocated: unlocated);
+        fasteners: rl.fasteners,
+        holes: rl.holes,
+        unlocated: unlocated,
+        internalHoles: rl.internalHoles);
   }
 }

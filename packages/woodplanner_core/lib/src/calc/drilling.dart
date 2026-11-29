@@ -66,6 +66,11 @@ final class Hole {
   final double distB;
   final String joint;
   final String? note;
+
+  /// Interne Bohrung: Weg der Schraube im zweiten Teil (Ø Schraube − 1,
+  /// Tiefe L − Stärke des Flächen-Teils). Nur für die Kreuzungsprüfung, nicht
+  /// im Bohrplan.
+  final bool internal;
   const Hole(
       {required this.partNumber,
       required this.instance,
@@ -80,7 +85,8 @@ final class Hole {
       required this.edgeB,
       required this.distB,
       required this.joint,
-      this.note});
+      this.note,
+      this.internal = false});
 
   @override
   bool operator ==(Object other) =>
@@ -98,17 +104,18 @@ final class Hole {
       other.edgeB == edgeB &&
       other.distB == distB &&
       other.joint == joint &&
-      other.note == note;
+      other.note == note &&
+      other.internal == internal;
 
   @override
   int get hashCode => Object.hash(partNumber, instance, face, diameter, depth,
-      countersink, visible, kind, edgeA, distA, edgeB, distB, joint, note);
+      countersink, visible, kind, edgeA, distA, edgeB, distB, joint, note, internal);
 
   @override
   String toString() =>
       'Hole(part=$partNumber#$instance, $face, Ø$diameter, depth=${depth ?? 'durch'}, '
       'senk=$countersink, sichtbar=$visible, $kind, $distA von $edgeA, $distB von $edgeB, '
-      '$joint${note == null ? '' : ', $note'})';
+      '$joint${note == null ? '' : ', $note'}${internal ? ', intern' : ''})';
 }
 
 /// Bohrangaben einer Verbindung (aus Katalog bzw. fester Verbindung).
@@ -121,8 +128,16 @@ final class DrillSpec {
 
   /// Dübellänge L (nur Dübel).
   final int? dowelLength;
+
+  /// Schraube d × L (nur Schrauben, wenn bekannt): für die interne Bohrung im
+  /// zweiten Teil.
+  final double? screwDiameter;
+  final int? screwLength;
   const DrillSpec(this.kind, this.diameter,
-      {this.countersink = false, this.dowelLength});
+      {this.countersink = false,
+      this.dowelLength,
+      this.screwDiameter,
+      this.screwLength});
 }
 
 const String doorTooLowWarning = 'Tür zu niedrig für Standard-Bandabstand';
@@ -139,6 +154,32 @@ List<double> hingeHeights(double h, int n) {
   return [for (var k = 0; k < n; k++) lo + k * step];
 }
 
+/// Weltpunkt der Bohrungsmitte von [h] auf ihrer Fläche von [box].
+List<double> holePoint(PartBox box, Hole h) {
+  final pt = List<double>.filled(3, 0);
+  final k = h.face.axis;
+  pt[k] = (h.face.isMax ? boxMax(box, k) : boxMin(box, k)).toDouble();
+  for (final (e, d) in [(h.edgeA, h.distA), (h.edgeB, h.distB)]) {
+    pt[e.axis] = e.isMax ? boxMax(box, e.axis) - d : boxMin(box, e.axis) + d;
+  }
+  return pt;
+}
+
+/// Schneiden oder berühren sich die Bohrungen [a] und [b] im Exemplar [box]
+/// (weniger als 2 mm Wand)? Markierungen (Ø 0) nie.
+bool holesMeet(PartBox box, Hole a, Hole b) {
+  if (a.diameter <= 0 || b.diameter <= 0) return false;
+  return DrillingBuilder._boresMeet(
+      a.face.axis,
+      holePoint(box, a),
+      DrillingBuilder._boreRange(box, a.face, a.depth),
+      a.diameter,
+      b.face.axis,
+      holePoint(box, b),
+      DrillingBuilder._boreRange(box, b.face, b.depth),
+      b.diameter);
+}
+
 int _axisOf(String c) => switch (c) { 'x' => 0, 'y' => 1, _ => 2 };
 
 /// Sammelt Verbindungsmittel, Bohrungen und Lage-Warnungen eines Durchlaufs.
@@ -148,7 +189,14 @@ final class DrillingBuilder {
   /// Teilnummer → `orient` (Achsen von Länge, Breite, Stärke).
   final Map<int, String> orientByPart;
   final fasteners = <Fastener>[];
+  /// Alle Bohrungen, auch interne (siehe [Hole.internal]).
   final holes = <Hole>[];
+
+  /// Bohrungen und Markierungen für den Bohrplan.
+  List<Hole> get planHoles => [for (final h in holes) if (!h.internal) h];
+
+  /// Interne Bohrungen (Schraubenweg im zweiten Teil).
+  List<Hole> get internalHoles => [for (final h in holes) if (h.internal) h];
   final warnings = <String>[];
   late final List<double> _hullMin, _hullMax;
 
@@ -213,7 +261,8 @@ final class DrillingBuilder {
       required FastenerKind kind,
       required String joint,
       Map<int, Face> forced = const {},
-      String? note}) {
+      String? note,
+      bool internal = false}) {
     final axes = [for (var k = 0; k < 3; k++) if (k != face.axis) k];
     final edges = <Face>[];
     final dists = <double>[];
@@ -244,7 +293,8 @@ final class DrillingBuilder {
         edgeB: edges[1],
         distB: dists[1],
         joint: joint,
-        note: note));
+        note: note,
+        internal: internal));
     _holePts.add([...pt]);
   }
 
@@ -267,14 +317,17 @@ final class DrillingBuilder {
         if (spec.kind == FastenerKind.schraube) {
           final entry =
               Face.of(c.axis, boxMin(flat, c.axis).toDouble() == c.plane);
-          positions =
-              _staggered(joint, c, positions, wMid, d, [(flat, entry, null)]);
+          final v = _screwPath(spec, flat, end, c);
+          positions = _staggered(joint, c, positions, wMid, d, [
+            (flat, entry, null, d),
+            if (v != null) (end, _contactFace(end, c), v.$2, v.$1),
+          ]);
         } else if (spec.kind == FastenerKind.duebel &&
             spec.dowelLength != null) {
           final (fd, ed) = _dowelDepths(spec.dowelLength!, flat, c);
           positions = _staggered(joint, c, positions, wMid, d, [
-            (flat, _contactFace(flat, c), fd),
-            (end, _contactFace(end, c), ed),
+            (flat, _contactFace(flat, c), fd, d),
+            (end, _contactFace(end, c), ed, d),
           ]);
         }
       }
@@ -290,7 +343,7 @@ final class DrillingBuilder {
           case FastenerKind.taschenloch:
             _pocket(joint, c, end, pt, refs, positions.length, k);
           default:
-            _screw(joint, c, spec, flat, pt, refs);
+            _screw(joint, c, spec, flat, end, pt, refs);
         }
       }
     }
@@ -301,7 +354,7 @@ final class DrillingBuilder {
   static (double, double) _boreRange(PartBox box, Face face, int? depth) {
     final k = face.axis;
     final mn = boxMin(box, k).toDouble(), mx = boxMax(box, k).toDouble();
-    if (depth == null) return (mn, mx);
+    if (depth == null || depth >= mx - mn) return (mn, mx);
     return face.isMax ? (mx - depth, mx) : (mn, mn + depth);
   }
 
@@ -343,15 +396,21 @@ final class DrillingBuilder {
     return math.sqrt(dx * dx + dy * dy + dz * dz) < 2;
   }
 
-  /// Versetzt eine Reihe von Bohrungen (Ø [d]; je Position eine Bohrung pro
-  /// Eintrag in [bores]: Teil, Fläche, Tiefe oder null = durch), die Bohrungen
-  /// einer früheren Verbindung im selben Exemplar schneiden oder berühren
-  /// würde: um Ø + 4 entlang der Länge, zuerst weg von der Bemaßungskante,
-  /// sonst zu ihr hin. Schneidet es danach noch: Warnung.
+  /// Versetzt eine Reihe von Bohrungen (je Position eine Bohrung pro Eintrag
+  /// in [bores]: Teil, Fläche, Tiefe oder null = durch, Ø), die Bohrungen
+  /// einer früheren Verbindung im selben Exemplar (auch interne) schneiden
+  /// oder berühren würde: um [d] + 4 entlang der Länge. Zuerst die ganze
+  /// Reihe, weg von der Bemaßungskante, sonst zu ihr hin; reicht das nicht,
+  /// jede kreuzende Position einzeln, zuerst zur Mitte der Fläche hin.
+  /// Schneidet es danach noch: Warnung.
   List<double> _staggered(String joint, Contact c, List<double> positions,
-      double wMid, double d, List<(PartBox, Face, int?)> bores) {
-    bool crosses(List<double> ps) {
-      for (final (box, face, depth) in bores) {
+      double wMid, double d, List<(PartBox, Face, int?, double)> bores) {
+    bool crossesAt(double p) {
+      final pt = List<double>.filled(3, 0);
+      pt[c.axis] = c.plane;
+      pt[c.lenAxis] = p;
+      pt[c.widAxis] = wMid;
+      for (final (box, face, depth, bd) in bores) {
         final rNew = _boreRange(box, face, depth);
         for (var i = 0; i < holes.length; i++) {
           final h = holes[i];
@@ -362,48 +421,75 @@ final class DrillingBuilder {
             continue;
           }
           final rOld = _boreRange(box, h.face, h.depth);
-          for (final p in ps) {
-            final pt = List<double>.filled(3, 0);
-            pt[c.axis] = c.plane;
-            pt[c.lenAxis] = p;
-            pt[c.widAxis] = wMid;
-            if (_boresMeet(face.axis, pt, rNew, d, h.face.axis, _holePts[i],
-                rOld, h.diameter)) {
-              return true;
-            }
+          if (_boresMeet(face.axis, pt, rNew, bd, h.face.axis, _holePts[i],
+              rOld, h.diameter)) {
+            return true;
           }
         }
       }
       return false;
     }
 
+    bool crosses(List<double> ps) => ps.any(crossesAt);
+
     if (positions.isEmpty || !crosses(positions)) return positions;
-    final m = d / 2 + 2;
     final la = c.lenAxis;
-    bool valid(List<double> ps) => ps.every((p) =>
-        p >= c.lenStart + m &&
-        p <= c.lenEnd - m &&
-        bores.every(
-            (b) => p >= boxMin(b.$1, la) + m && p <= boxMax(b.$1, la) - m));
+    bool validAt(double p) {
+      final m = d / 2 + 2;
+      return p >= c.lenStart + m &&
+          p <= c.lenEnd - m &&
+          bores.every((b) =>
+              p >= boxMin(b.$1, la) + b.$4 / 2 + 2 &&
+              p <= boxMax(b.$1, la) - b.$4 / 2 - 2);
+    }
+
     final first = bores.first.$1;
     final mn = boxMin(first, la).toDouble(), mx = boxMax(first, la).toDouble();
     final ref = (c.lenStart + c.lenEnd) / 2;
     final edgeIsMax = ref - mn > mx - ref;
     final away = edgeIsMax ? -1.0 : 1.0;
-    void warnAll() {
+    for (final sign in [away, -away]) {
+      final cand = [for (final p in positions) p + sign * (d + 4)];
+      if (cand.every(validAt) && !crosses(cand)) return cand;
+    }
+    final out = [...positions];
+    var unresolved = false;
+    for (var k = 0; k < out.length; k++) {
+      final p = out[k];
+      if (!crossesAt(p)) continue;
+      final inward = p <= ref ? 1.0 : -1.0;
+      double? found;
+      for (final sign in [inward, -inward]) {
+        final q = p + sign * (d + 4);
+        if (validAt(q) && !crossesAt(q)) {
+          found = q;
+          break;
+        }
+      }
+      if (found == null) {
+        unresolved = true;
+      } else {
+        out[k] = found;
+      }
+    }
+    if (unresolved) {
       for (final b in bores) {
         warn('Bohrungen kreuzen sich: ${b.$1.name}');
       }
     }
+    return out;
+  }
 
-    for (final sign in [away, -away]) {
-      final cand = [for (final p in positions) p + sign * (d + 4)];
-      if (!valid(cand)) continue;
-      if (crosses(cand)) warnAll();
-      return cand;
-    }
-    warnAll();
-    return positions;
+  /// Interne Bohrung einer Schraube im zweiten Teil: (Ø, Tiefe) oder null,
+  /// wenn Schraubenmaß unbekannt oder die Schraube nicht hineinreicht.
+  static (double, int)? _screwPath(
+      DrillSpec spec, PartBox flat, PartBox end, Contact c) {
+    final sd = spec.screwDiameter, sl = spec.screwLength;
+    if (sd == null || sl == null) return null;
+    final depth = sl - boxSize(flat, c.axis);
+    if (depth <= 0) return null;
+    final dia = sd - 1 < 2 ? 2.0 : sd - 1;
+    return (dia, depth);
   }
 
   /// Dübeltiefen (Flächen-Teil, Stirnholz-Teil) für Dübellänge [l].
@@ -415,7 +501,7 @@ final class DrillingBuilder {
   }
 
   void _screw(String joint, Contact c, DrillSpec spec, PartBox flat,
-      List<double> pt, List<double?> refs) {
+      PartBox end, List<double> pt, List<double?> refs) {
     final entry = Face.of(c.axis, boxMin(flat, c.axis).toDouble() == c.plane);
     final ept = [...pt];
     ept[c.axis] =
@@ -430,6 +516,16 @@ final class DrillingBuilder {
         visible: _pointsAway(flat, entry),
         kind: spec.kind,
         joint: joint);
+    final v = _screwPath(spec, flat, end, c);
+    if (v == null) return;
+    _addHole(end, _contactFace(end, c), pt, refs,
+        diameter: v.$1,
+        depth: v.$2,
+        countersink: false,
+        visible: false,
+        kind: spec.kind,
+        joint: joint,
+        internal: true);
   }
 
   void _dowel(String joint, Contact c, DrillSpec spec, PartBox flat,
@@ -531,6 +627,7 @@ final class DrillingBuilder {
   void checkEdges() {
     final names = <int, String>{for (final b in boxes) b.partNumber: b.name};
     for (final h in holes) {
+      if (h.internal) continue;
       final box = boxes.firstWhere(
           (b) => b.partNumber == h.partNumber && b.instance == h.instance);
       if (h.diameter <= 0) {

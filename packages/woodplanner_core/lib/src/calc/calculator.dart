@@ -152,8 +152,9 @@ class _Run {
             warnings, notes),
         partSources,
         env,
-        layout: RunLayout(boxLayout, drill.fasteners, drill.holes,
-            drill.warnings, unlocated));
+        layout: RunLayout(boxLayout, drill.fasteners, drill.planHoles,
+            drill.warnings, unlocated,
+            internalHoles: drill.internalHoles));
   }
 
   // ---- Lage -----------------------------------------------------------
@@ -408,7 +409,8 @@ class _Run {
             contacts,
             nFor,
             DrillSpec(FastenerKind.schraube,
-                d == null ? null : (d - 1 < 2 ? 2.0 : d - 1)));
+                d == null ? null : (d - 1 < 2 ? 2.0 : d - 1),
+                screwDiameter: d, screwLength: _sizeL(mode.consumable)));
       case Chosen():
         _chosen(b, j, (spacing, min, perJoint) {
           return total((len) => _perPlace(len, spacing, min, perJoint));
@@ -426,6 +428,12 @@ class _Run {
     final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*×\s*\d+').firstMatch(consumable);
     if (m == null) return null;
     return double.tryParse(m.group(1)!.replaceAll(',', '.'));
+  }
+
+  /// Länge L aus „… d × L“.
+  static int? _sizeL(String consumable) {
+    final m = RegExp(r'\d+(?:[.,]\d+)?\s*×\s*(\d+)').firstMatch(consumable);
+    return m == null ? null : int.parse(m.group(1)!);
   }
 
   static DrillSpec _drillSpec(JoinSpec spec, SizeRow? row) {
@@ -449,7 +457,9 @@ class _Run {
           }
         }
         return DrillSpec(FastenerKind.schraube, d,
-            countersink: spec.stock == Stock.platte);
+            countersink: spec.stock == Stock.platte,
+            screwDiameter: row == null ? null : _sizeD(row.consumable),
+            screwLength: row == null ? null : _sizeL(row.consumable));
     }
   }
 
