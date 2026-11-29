@@ -306,6 +306,34 @@ void main() {
       expect(a.warnings, contains('Bohrungen kreuzen sich: Bein'));
     });
 
+    test('Dübel 10 × 60: Sacklöcher berühren sich → QO-Reihe um 14 versetzt', () {
+      final (_, a) = _run(d(), 'duebel');
+      final l = fromTop(a, 'LO'), q = fromTop(a, 'QO');
+      expect(l[0], closeTo(70 / 3, 1e-9));
+      expect(l[1], closeTo(140 / 3, 1e-9));
+      expect(q[0], closeTo(70 / 3 + 14, 1e-9));
+      expect(q[1], closeTo(140 / 3 + 14, 1e-9));
+      // Zargen-Bohrungen und Dübelpunkte folgen der versetzten Reihe.
+      final rail = [for (final h in a.holes) if (h.joint == 'QO' && h.partNumber == 3) h];
+      expect(rail.length, 2);
+      final qf = [for (final f in a.fasteners) if (f.joint == 'QO') 800 - f.y]..sort();
+      expect(qf[0], closeTo(70 / 3 + 14, 1e-9));
+      expect(a.warnings.where((w) => w.startsWith('Bohrungen kreuzen sich')), isEmpty);
+    });
+
+    test('Sacklöcher mit genug Wand dazwischen bleiben, wo sie sind', () {
+      // Bein 120 dick: Dübel 10 × 60 → Tiefe 30 von jeder Seite, viel Wand.
+      final bein120 = bein.replaceFirst('"material":"kantholz-70"',
+          '"width":120,"thickness":120,"material":"kantholz-70"');
+      final lo120 = lo.replaceFirst('"x":70', '"x":120');
+      final qo120 = qo.replaceFirst('"z":70', '"z":120');
+      final (_, a) =
+          _run(_def(params: params, parts: '$bein120,$lo120,$qo120', joints: joints), 'duebel');
+      final q = fromTop(a, 'QO');
+      expect(q[0], closeTo(70 / 3, 1e-9));
+      expect(a.warnings.where((w) => w.startsWith('Bohrungen kreuzen sich')), isEmpty);
+    });
+
     test('Dübel 10 × 60: Tiefe 30 im Bein, 32 in der Zarge', () {
       final (r, a) = _run(d(), 'duebel');
       expect(_qty(r, 'Holzdübel 10 × 60'), 4);
