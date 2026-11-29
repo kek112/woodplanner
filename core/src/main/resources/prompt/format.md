@@ -107,7 +107,7 @@ optional `when` und `join`:
 **Zählregel:** Anzahl je Stelle = max(min, floor(Länge / spacing) + 1). Die Gesamtzahl
 ist Anzahl der Stellen mal Anzahl je Stelle. `perJoint` ersetzt die Regel durch eine
 feste Zahl je Stelle. Beim Katalog gilt für Platte spacing 150 und min 2, für Kantholz
-perJoint 2. Sind `count` oder `length` 0 oder kleiner, entfällt die Stelle.
+perJoint 2. Ist `count` 0 oder kleiner, entfällt die Stelle. Um eine Verbindungsstelle abzuschalten, `when` verwenden.
 
 ### Verbrauchsmaterial, Werkzeuge, Warnungen, Hinweise
 
@@ -134,8 +134,10 @@ nicht aus der Formel ab. Teile mit `when` = 0 kommen nicht vor.
 Beim Import rechnet die App den Typ außerdem mit den Standardwerten und mit allen
 Kombinationen aus `min` und `max` der Längenparameter. Dabei darf kein Teilmaß
 (Länge, Breite, Stärke) 0 oder kleiner werden und keine Formel einen Fehler (z. B.
-Teilen durch 0) liefern. Ist das bei einer Kombination möglich, braucht der Typ eine
+Teilen durch 0) liefern. Ein Teilmaß ≤ 0 bei einer Kombination braucht eine
 Warnung in `warnings`, deren `when` genau dann greift, zum Beispiel
 `"when": "innenB <= 0"` für ein Teil mit der Länge `innenB`. Prüfe jede Subtraktion in
 `length` und `width` gegen die kleinsten Werte, und lege die Wertebereiche der
-Parameter so, dass das nicht vorkommt, wo es sich vermeiden lässt.
+Parameter so, dass das nicht vorkommt, wo es sich vermeiden lässt. Formelfehler wie
+Teilen durch 0 unterdrückt keine Warnung: Vermeide sie über die Wertebereiche der
+Parameter oder mit Absicherungen in der Formel, z. B. `if(n > 0, x / n, 0)`.

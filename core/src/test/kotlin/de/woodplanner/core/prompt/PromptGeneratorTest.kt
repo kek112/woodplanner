@@ -35,6 +35,11 @@ class PromptGeneratorTest {
         assertEquals(1, Regex("```json\n").findAll(prompt).count())
     }
 
+    @Test fun jointDropRule() {
+        assertFalse("`length` 0 oder kleiner" in prompt)
+        assertTrue("Um eine Verbindungsstelle abzuschalten" in prompt)
+    }
+
     @Test fun rulesAndEnding() {
         assertTrue("Antworte ausschließlich mit genau einem ```json-Codeblock, ohne weiteren Text." in prompt)
         assertTrue(prompt.endsWith("\nMein Werkstück: "))
