@@ -107,7 +107,7 @@ class KorpusTest {
     }
 
     @Test fun registry() {
-        assertEquals(setOf("sideboard", "nachtschrank"), BuiltinTypes.ids)
+        assertEquals(setOf("sideboard", "nachtschrank", "werkbank"), BuiltinTypes.ids)
         assertEquals(null, BuiltinTypes.get("gibtsnicht"))
     }
 }
