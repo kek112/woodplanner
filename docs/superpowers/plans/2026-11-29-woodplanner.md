@@ -1,5 +1,7 @@
 # Woodplanner Implementation Plan
 
+> **Ersetzt (2026-11-29):** Nach Task 11 auf Flutter umgestellt. Siehe `2026-11-29-woodplanner-flutter.md`. Tasks 1–10 (Kotlin-Kern) dienen als Referenz für die Portierung.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Offline-Android-App, die aus Projekttyp-Definitionen (JSON) und Nutzerparametern Stückliste, Werkzeug und Verbrauchsmaterial berechnet; neue Typen kommen per KI-Prompt (ohne KI-Anbindung) hinzu.
