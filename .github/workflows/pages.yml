@@ -1,0 +1,43 @@
+name: Pages
+
+on:
+  push:
+    branches: [ccr-96ef682d-bxxvll, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: (cd packages/woodplanner_core && dart pub get)
+      - run: flutter analyze
+      - name: Core-Tests
+        run: dart test
+        working-directory: packages/woodplanner_core
+      - run: flutter test
+      - run: flutter build web --release --base-href /woodplanner/
+      - name: SPA-Fallback und .nojekyll
+        run: |
+          set -euo pipefail
+          cp build/web/index.html build/web/404.html
+          touch build/web/.nojekyll
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: build/web
+          force_orphan: true
