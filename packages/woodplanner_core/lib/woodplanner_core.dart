@@ -9,6 +9,7 @@ export 'src/def/json_extract.dart';
 export 'src/def/project_type_def.dart';
 export 'src/def/static_checks.dart';
 export 'src/calc/calc_result.dart';
+export 'src/calc/assembly.dart';
 export 'src/calc/calculator.dart';
 export 'src/calc/param_values.dart';
 export 'src/validate/validator.dart';

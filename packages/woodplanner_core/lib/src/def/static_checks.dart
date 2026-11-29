@@ -57,12 +57,14 @@ abstract final class StaticChecks {
       ...def.derived.keys,
       ..._joinVars,
     };
-    void vars(String path, Cond? c) {
+    void varsWith(String path, Cond? c, [String? extra]) {
       if (c == null) return;
       for (final v in c.expr.variables()) {
-        if (!known.contains(v)) err(path, 'unbekannte Variable "$v"');
+        if (v != extra && !known.contains(v)) err(path, 'unbekannte Variable "$v"');
       }
     }
+
+    void vars(String path, Cond? c) => varsWith(path, c);
 
     def.derived.forEach((k, c) => vars('derived.$k', c));
     for (var i = 0; i < def.parts.length; i++) {
@@ -73,6 +75,12 @@ abstract final class StaticChecks {
       vars('$b.width', p.width);
       vars('$b.thickness', p.thickness);
       vars('$b.when', p.whenCond);
+      final pos = p.pos;
+      if (pos != null) {
+        varsWith('$b.pos.x', pos.x, 'i');
+        varsWith('$b.pos.y', pos.y, 'i');
+        varsWith('$b.pos.z', pos.z, 'i');
+      }
     }
     for (var i = 0; i < def.joints.length; i++) {
       final j = def.joints[i];

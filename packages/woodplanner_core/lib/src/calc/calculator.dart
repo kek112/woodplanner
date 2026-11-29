@@ -5,17 +5,74 @@ import '../expr/expr.dart';
 import 'calc_result.dart';
 import 'param_values.dart';
 
+/// Ergebnis eines Durchlaufs samt Zuordnung Teilzeile -> Quell-PartDef.
+final class CalcRun {
+  final CalcResult result;
+
+  /// Parallel zu `result.parts`: Index in `def.parts`.
+  final List<int> partSources;
+
+  /// Auswertungsumgebung (Parameter und abgeleitete Werte).
+  final Map<String, double> env;
+
+  const CalcRun(this.result, this.partSources, this.env);
+}
+
 abstract final class Calculator {
+  /// Wie [calculate], liefert aber zusätzlich die Quell-Teile (für Layout).
+  static CalcRun calculateRun(ProjectTypeDef def, ProjectInput input) {
+    try {
+      final inp = reconcile(def, input);
+      return _Run(def, inp).run();
+    } catch (e) {
+      final msg = e is EvalException ? e.message : e.toString();
+      return CalcRun(
+          CalcResult(const [], const [], const [],
+              ['Berechnung fehlgeschlagen: $msg'], const []),
+          const [],
+          const {});
+    }
+  }
+
   /// Berechnet Stückliste, Werkzeuge, Verbrauchsmaterial und Hinweise. Wirft nie.
   static CalcResult calculate(ProjectTypeDef def, ProjectInput input) {
     try {
-      return _Run(def, reconcile(def, input)).run();
+      return _Run(def, reconcile(def, input)).run().result;
     } catch (e) {
       final msg = e is EvalException ? e.message : e.toString();
       return CalcResult(const [], const [], const [],
           ['Berechnung fehlgeschlagen: $msg'], const []);
     }
   }
+}
+
+/// Wertet [c] aus; Fehler werden als Warnung `Formel in PFAD: MELDUNG` gemeldet.
+double? evalFormula(
+    Cond c, String path, Map<String, double> env, List<String> warnings) {
+  try {
+    final v = c.expr.eval(env);
+    if (v.isNaN || v.isInfinite) {
+      throw EvalException('Ergebnis ist keine Zahl');
+    }
+    return v;
+  } on Exception catch (e) {
+    final msg = e is EvalException ? e.message : e.runtimeType.toString();
+    warnings.add('Formel in $path: $msg');
+    return null;
+  }
+}
+
+/// Wie [evalFormula], gerundet nach floor(x + 1e-9) auf Int32.
+int? evalFormulaInt(
+    Cond c, String path, Map<String, double> env, List<String> warnings) {
+  final v = evalFormula(c, path, env, warnings);
+  if (v == null) return null;
+  final f = (v + 1e-9).floorToDouble();
+  if (f > _intMax || f < _intMin) {
+    warnings.add('Formel in $path: Wert außerhalb des Zahlenbereichs');
+    return null;
+  }
+  return f.toInt();
 }
 
 const int _intMin = -2147483648;
@@ -29,13 +86,14 @@ class _Run {
   final warnings = <String>[];
   final env = <String, double>{};
   final parts = <PartLine>[];
+  final partSources = <int>[];
   final consumables = <String, ConsumableLine>{};
   final defTools = <MapEntry<String, ToolLine>>[];
   final joinTools = <MapEntry<String, ToolLine>>[];
   final notes = <String>[];
   final extrasAdded = <String>{};
 
-  CalcResult run() {
+  CalcRun run() {
     _buildEnv();
     for (final k in StaticChecks.derivedOrder(def)) {
       final v = _evalOrNull(def.derived[k]!, 'derived.$k');
@@ -79,8 +137,11 @@ class _Run {
     for (final e in [...defTools, ...joinTools]) {
       tools.putIfAbsent(e.key, () => e.value);
     }
-    return CalcResult(parts, tools.values.toList(), consumables.values.toList(),
-        warnings, notes);
+    return CalcRun(
+        CalcResult(parts, tools.values.toList(), consumables.values.toList(),
+            warnings, notes),
+        partSources,
+        env);
   }
 
   MapEntry<String, ToolLine> _toolEntry(String id) =>
@@ -147,30 +208,9 @@ class _Run {
 
   // ---- Auswertung -----------------------------------------------------
 
-  double? _evalOrNull(Cond c, String path) {
-    try {
-      final v = c.expr.eval(env);
-      if (v.isNaN || v.isInfinite) {
-        throw EvalException('Ergebnis ist keine Zahl');
-      }
-      return v;
-    } on Exception catch (e) {
-      final msg = e is EvalException ? e.message : e.runtimeType.toString();
-      warnings.add('Formel in $path: $msg');
-      return null;
-    }
-  }
+  double? _evalOrNull(Cond c, String path) => evalFormula(c, path, env, warnings);
 
-  int? _evalInt(Cond c, String path) {
-    final v = _evalOrNull(c, path);
-    if (v == null) return null;
-    final f = (v + 1e-9).floorToDouble();
-    if (f > _intMax || f < _intMin) {
-      warnings.add('Formel in $path: Wert außerhalb des Zahlenbereichs');
-      return null;
-    }
-    return f.toInt();
-  }
+  int? _evalInt(Cond c, String path) => evalFormulaInt(c, path, env, warnings);
 
   /// Fehlendes `when` heißt aktiv; Fehler in `when` lassen den Eintrag entfallen.
   bool _active(Cond? c, String path) {
@@ -228,6 +268,7 @@ class _Run {
     final w = width ?? edge ?? 0;
     final t = thicknessCalc ?? edge ?? matThickness ?? 0;
     parts.add(PartLine(p.name, count, length, w, t, label, p.note));
+    partSources.add(i);
     if (length <= 0 || w <= 0 || t <= 0) warnings.add('${p.name}: Maß ≤ 0 mm');
   }
 
