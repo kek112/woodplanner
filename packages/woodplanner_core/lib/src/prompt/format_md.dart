@@ -109,6 +109,34 @@ ist Anzahl der Stellen mal Anzahl je Stelle. `perJoint` ersetzt die Regel durch 
 feste Zahl je Stelle. Beim Katalog gilt für Platte spacing 150 und min 2, für Kantholz
 perJoint 2. Ist `count` 0 oder kleiner, entfällt die Stelle. Um eine Verbindungsstelle abzuschalten, `when` verwenden.
 
+### Verbindungen mit Lage (`parts`, `hinges`, `labels`)
+
+Mit `parts` kennt die App die Lage jeder Verbindung und erstellt daraus den Bohrplan
+(Bohrungen mit Abstand von den Kanten). Dafür brauchen die beteiligten Teile `pos`.
+
+- `parts` an einer Verbindungsstelle: genau zwei Teilnamen aus `parts[].name`.
+  `count` und `length` entfallen, sie werden ignoriert. Anzahl und Länge ergeben sich
+  aus den Berührungsflächen der zusammengebauten Teile (sie berühren sich, wenn sie an
+  genau einer Fläche aneinanderliegen). Verbindungen ohne `parts` zählen wie oben
+  beschrieben, haben aber keine Lage.
+  `{ "name": "Boden an Seitenwand", "parts": ["Seitenwand", "Boden"], "join": "chosen", "stock": "platte", "thickness": "s" }`
+- **Verteilregel:** Je Berührungsfläche gilt die Zählregel mit der längeren Seite der
+  Fläche als Länge. Lage entlang der Länge: ein Stück in der Mitte, sonst das erste und
+  letzte 50 mm vom Ende und die übrigen gleichmäßig dazwischen. Ist die Fläche kürzer
+  als 100 mm oder zu kurz für den Mindestabstand, werden die Stücke gleichmäßig
+  verteilt. Quer dazu sitzen sie in der Mitte der Breite.
+- **Stirnholz-Regel:** Gebohrt wird das Teil, dessen Länge in die Fläche zeigt (Boden
+  zwischen Seitenwänden, Zarge am Bein). Bei Fläche auf Fläche (Rückwand, Ablage) wird
+  das erste Teil gebohrt. Der Katalog legt Bohrer, Senkung und Tiefe fest.
+- `hinges` an einem Teil (Tür) setzt Topfbänder:
+  `"hinges": { "count": "topf", "side": "if(tueren == 1, anschlag, i)", "mount": "Seitenwand" }`.
+  `count` ist die Anzahl Bänder je Tür (Formel), `side` die Anschlagseite (0 links,
+  1 rechts, Formel mit `i`) und `mount` der Name des Teils, an dem die Montageplatten
+  sitzen. Die Tür bekommt eine Bohrung Ø 35 mm, die Montageplatte eine Markierung.
+- `labels` an einem `choice`-Parameter: Liste von Texten, genau so viele wie `options`,
+  die die App statt der Zahlen anzeigt:
+  `{ "key": "anschlag", "label": "Türanschlag (bei 1 Tür)", "type": "choice", "default": 0, "options": [0, 1], "labels": ["links", "rechts"] }`.
+
 ### Verbrauchsmaterial, Werkzeuge, Warnungen, Hinweise
 
 - `consumables[]`: `name`, `count` (Formel), `unit` (Standard `"Stk"`), optional `when`.
