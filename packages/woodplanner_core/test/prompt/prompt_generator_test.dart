@@ -51,4 +51,16 @@ void main() {
     expect(prompt, contains('Position für die Explosionszeichnung'));
     expect(prompt, contains('orient'));
   });
+
+  test('documentsDrillingRules', () {
+    final flat = prompt.replaceAll(RegExp(r'\s+'), ' ');
+    expect(flat, contains('dessen Stärke entlang der Flächen-Normalen zeigt'));
+    expect(flat, contains('nur bei Gleichstand das zuerst genannte'));
+    expect(flat, isNot(contains('wird das erste Teil gebohrt')));
+    expect(flat, contains('Durchgangsbohrung im Flächen-Teil'));
+    expect(flat, contains('Dübellänge'));
+    expect(flat, contains('um Ø + 4 mm'));
+    expect(flat, contains('Bohrungen kreuzen sich: <Teil>'));
+    expect(flat, contains('(Länge − 100) < (n − 1) · 25'));
+  });
 }

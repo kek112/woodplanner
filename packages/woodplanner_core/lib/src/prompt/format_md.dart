@@ -123,11 +123,21 @@ Mit `parts` kennt die App die Lage jeder Verbindung und erstellt daraus den Bohr
 - **Verteilregel:** Je Berührungsfläche gilt die Zählregel mit der längeren Seite der
   Fläche als Länge. Lage entlang der Länge: ein Stück in der Mitte, sonst das erste und
   letzte 50 mm vom Ende und die übrigen gleichmäßig dazwischen. Ist die Fläche kürzer
-  als 100 mm oder zu kurz für den Mindestabstand, werden die Stücke gleichmäßig
-  verteilt. Quer dazu sitzen sie in der Mitte der Breite.
-- **Stirnholz-Regel:** Gebohrt wird das Teil, dessen Länge in die Fläche zeigt (Boden
-  zwischen Seitenwänden, Zarge am Bein). Bei Fläche auf Fläche (Rückwand, Ablage) wird
-  das erste Teil gebohrt. Der Katalog legt Bohrer, Senkung und Tiefe fest.
+  als 100 mm oder gilt (Länge − 100) < (n − 1) · 25 (n = Anzahl), werden die Stücke
+  gleichmäßig im Abstand Länge / (n + 1) verteilt. Quer dazu sitzen sie in der Mitte
+  der Breite.
+- **Stirnholz-Regel:** Stirnholz-Teil ist das Teil, dessen Länge in die Fläche zeigt
+  (Boden zwischen Seitenwänden, Zarge am Bein), das andere ist das Flächen-Teil. Bei
+  Fläche auf Fläche (Rückwand, Ablage) ist Flächen-Teil das Teil, dessen Stärke entlang
+  der Flächen-Normalen zeigt, nur bei Gleichstand das zuerst genannte. Schrauben:
+  Durchgangsbohrung im Flächen-Teil, Bohrer und Senkung aus dem Katalog, bei fester
+  Verbindung „… d × L“ Ø d − 1. Dübel d × L: Bohrungen Ø d in beiden Teilen, Tiefe aus
+  der Dübellänge L (im Flächen-Teil max(8, min(Stärke − 6, L / 2)), im Stirnholz-Teil
+  der Rest + 2 mm). Taschenloch: Markierung auf dem Stirnholz-Teil.
+- **Kreuzende Bohrungen:** Würde eine Bohrung (auch der Weg einer Schraube im zweiten
+  Teil) eine Bohrung einer früher definierten Verbindung im selben Teil treffen, wird
+  die spätere Reihe um Ø + 4 mm verschoben. Geht das nicht, warnt die App „Bohrungen
+  kreuzen sich: <Teil>“.
 - `hinges` an einem Teil (Tür) setzt Topfbänder:
   `"hinges": { "count": "topf", "side": "if(tueren == 1, anschlag, i)", "mount": "Seitenwand" }`.
   `count` ist die Anzahl Bänder je Tür (Formel), `side` die Anschlagseite (0 links,
