@@ -135,3 +135,17 @@ Seitenwand bei x = B − s; Deckel bei y = sockel + hk − s).
 - Genaue Farben (aus dem Theme abgeleitet), Kreisgröße der Nummern, Tiefensortier-Schlüssel.
 - Hit-Test-Details (welche Fläche getroffen wird).
 - Ob Kanten von Teilen hinter anderen durchscheinen (nein ist in Ordnung).
+
+## Nachtrag: Teile ausblenden (2026-11-29, vom Nutzer freigegeben)
+
+Anlass: Türen und Rückwand verdecken beim Zusammenbauen den Blick ins Innere.
+
+- Über der Zeichnung eine umbrechende Reihe `FilterChip`s, eine pro Stücklisten-Zeile
+  („<n> <Name>“), anfangs alle an. Aus → das Teil (alle Exemplare) wird nicht
+  gezeichnet und ist nicht antippbar.
+- Maßstab und Lage der Zeichnung bleiben unverändert (Hülle/Skalierung aus allen
+  Quadern, nicht nur den sichtbaren), damit nichts springt.
+- Auswahl eines ausgeblendeten Teils über die Stückliste blendet es wieder ein.
+- Zustand nur für die geöffnete Ansicht, nicht gespeichert.
+- Ansätze erwogen: Schalter (gewählt) vs. Türen halbtransparent zeichnen (verworfen:
+  Nutzer will gezielt ausblenden).
