@@ -20,7 +20,8 @@ ThemeData _buildTheme(Brightness brightness) {
 }
 
 class WoodplannerApp extends StatelessWidget {
-  const WoodplannerApp({super.key});
+  final Widget home;
+  const WoodplannerApp({super.key, this.home = const ProjectListScreen()});
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +29,7 @@ class WoodplannerApp extends StatelessWidget {
       title: 'Woodplanner',
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
-      home: const ProjectListScreen(),
+      home: home,
     );
   }
 }
