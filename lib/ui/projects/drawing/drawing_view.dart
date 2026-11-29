@@ -37,6 +37,7 @@ class DrawingView extends StatefulWidget {
 class _DrawingViewState extends State<DrawingView>
     with AutomaticKeepAliveClientMixin {
   double _factor = 0.4;
+  bool _showJoints = true;
 
   @override
   bool get wantKeepAlive => true;
@@ -87,6 +88,14 @@ class _DrawingViewState extends State<DrawingView>
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) => toggle(n),
                   ),
+                if (a.fasteners.isNotEmpty)
+                  FilterChip(
+                    label: const Text('Verbindungen'),
+                    selected: _showJoints,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (v) => setState(() => _showJoints = v),
+                  ),
               ],
             ),
           ),
@@ -98,7 +107,9 @@ class _DrawingViewState extends State<DrawingView>
               child: LayoutBuilder(builder: (context, box) {
                 final size = Size(box.maxWidth, box.maxHeight);
                 final geo = DrawingGeometry.build(exploded, size,
-                    hidden: widget.hidden);
+                    hidden: widget.hidden,
+                    base: a.boxes,
+                    fasteners: _showJoints ? a.fasteners : const []);
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (d) => widget.onSelect(geo.hit(d.localPosition)),
