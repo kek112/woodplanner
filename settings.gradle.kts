@@ -21,6 +21,6 @@ include(":core")
 val androidSdkPresent =
     (System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")) != null ||
         file("local.properties").exists()
-if (androidSdkPresent) {
+if (androidSdkPresent && file("app/build.gradle.kts").exists()) {
     include(":app")
 }
