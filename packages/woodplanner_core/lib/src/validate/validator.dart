@@ -141,22 +141,11 @@ abstract final class Validator {
     if (r.boxes.isEmpty) return;
     final seen = <String>{};
     final pairs = <(PartBox, PartBox)>[];
-    final b = r.boxes;
-    for (var i = 0; i < b.length; i++) {
-      for (var j = i + 1; j < b.length; j++) {
-        final p = b[i], q = b[j];
-        final overlap = p.x < q.x + q.dx &&
-            q.x < p.x + p.dx &&
-            p.y < q.y + q.dy &&
-            q.y < p.y + p.dy &&
-            p.z < q.z + q.dz &&
-            q.z < p.z + p.dz;
-        if (!overlap) continue;
-        final lo = p.partNumber <= q.partNumber ? p : q;
-        final hi = identical(lo, p) ? q : p;
-        if (seen.add('${lo.partNumber}-${hi.partNumber}')) {
-          pairs.add((lo, hi));
-        }
+    for (final (p, q) in overlappingPairs(r.boxes)) {
+      final lo = p.partNumber <= q.partNumber ? p : q;
+      final hi = identical(lo, p) ? q : p;
+      if (seen.add('${lo.partNumber}-${hi.partNumber}')) {
+        pairs.add((lo, hi));
       }
     }
     pairs.sort((a, c) => a.$1.partNumber != c.$1.partNumber

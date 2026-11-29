@@ -63,15 +63,81 @@ Rect isoBounds(List<PartBox> boxes) {
   return r ?? Rect.zero;
 }
 
-/// Zeichenreihenfolge: hinten nach vorn (aufsteigend nach Mitte x + y + z).
+/// Zeichenreihenfolge hinten nach vorn. Der Betrachter sitzt bei +x, +y, +z:
+/// A kommt vor B, wenn A auf einer Achse ganz hinter B liegt und sich die
+/// Silhouetten überdecken (topologische Sortierung). Zyklen und freie Wahl
+/// entscheidet die Summe der Mittelpunkt-Koordinaten. O(n²).
 List<PartBox> paintOrder(List<PartBox> boxes) {
+  final n = boxes.length;
   double key(PartBox b) => b.x + b.dx / 2 + b.y + b.dy / 2 + b.z + b.dz / 2;
-  final idx = List<int>.generate(boxes.length, (i) => i)
-    ..sort((a, b) {
-      final c = key(boxes[a]).compareTo(key(boxes[b]));
-      return c != 0 ? c : a.compareTo(b);
-    });
-  return [for (final i in idx) boxes[i]];
+  final keys = [for (final b in boxes) key(b)];
+  final succ = List<List<int>>.generate(n, (_) => <int>[]);
+  final indeg = List<int>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    for (var j = i + 1; j < n; j++) {
+      final a = boxes[i], b = boxes[j];
+      final ab = _behind(a, b), ba = _behind(b, a);
+      if (ab == ba || !_silhouettesOverlap(a, b)) continue;
+      final (from, to) = ab ? (i, j) : (j, i);
+      succ[from].add(to);
+      indeg[to]++;
+    }
+  }
+  bool better(int a, int b) =>
+      keys[a] < keys[b] || (keys[a] == keys[b] && a < b);
+  final done = List<bool>.filled(n, false);
+  final result = <PartBox>[];
+  for (var step = 0; step < n; step++) {
+    var pick = -1;
+    for (var i = 0; i < n; i++) {
+      if (!done[i] && indeg[i] == 0 && (pick < 0 || better(i, pick))) pick = i;
+    }
+    if (pick < 0) {
+      // Zyklus: kleinster Schlüssel unter den übrigen.
+      for (var i = 0; i < n; i++) {
+        if (!done[i] && (pick < 0 || better(i, pick))) pick = i;
+      }
+    }
+    done[pick] = true;
+    result.add(boxes[pick]);
+    for (final t in succ[pick]) {
+      indeg[t]--;
+    }
+  }
+  return result;
+}
+
+/// [a] liegt auf mindestens einer Achse vollständig hinter [b].
+bool _behind(PartBox a, PartBox b) =>
+    a.x + a.dx <= b.x || a.y + a.dy <= b.y || a.z + a.dz <= b.z;
+
+/// Die Sechsecke überdecken sich echt (Berühren zählt nicht). Ihre Kanten
+/// laufen parallel zu den projizierten Achsen, also genügen die drei
+/// Trennrichtungen x−z, y−x und y−z (exakter Polygontest).
+bool _silhouettesOverlap(PartBox a, PartBox b) {
+  bool separated(int Function(int x, int y, int z) f, PartBox p, PartBox q) {
+    (int, int) range(PartBox r) {
+      var lo = f(r.x, r.y, r.z), hi = lo;
+      for (final x in [r.x, r.x + r.dx]) {
+        for (final y in [r.y, r.y + r.dy]) {
+          for (final z in [r.z, r.z + r.dz]) {
+            final v = f(x, y, z);
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+          }
+        }
+      }
+      return (lo, hi);
+    }
+
+    final (pl, ph) = range(p);
+    final (ql, qh) = range(q);
+    return ph <= ql || qh <= pl;
+  }
+
+  return !separated((x, y, z) => x - z, a, b) &&
+      !separated((x, y, z) => y - x, a, b) &&
+      !separated((x, y, z) => y - z, a, b);
 }
 
 /// Skalierung und Verschiebung, die [bounds] mit [margin] in [size] einpasst

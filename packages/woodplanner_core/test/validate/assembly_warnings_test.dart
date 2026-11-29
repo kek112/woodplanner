@@ -39,4 +39,12 @@ void main() {
         '{"name":"Brett","count":2,"length":100,"width":100,"thickness":18,"pos":{"x":0,"y":0,"z":0}}'));
     expect(r.warnings, contains('Teile überlappen: Brett (1) und Brett (1)'));
   });
+
+  test('über 500 Quader: Warnung, keine Überlappungsprüfung', () {
+    final r = Validator.validate(_def(
+        '{"name":"Klotz","count":501,"length":10,"width":10,"thickness":10,"pos":{"x":0,"y":0,"z":0}}'));
+    expect(r.warnings, contains('Zu viele Teile für die Zeichnung (über 500).'));
+    expect(r.warnings.where((w) => w.startsWith('Teile überlappen')), isEmpty);
+    expect(r.warnings.where((w) => w.startsWith('Ohne Position')), isEmpty);
+  });
 }

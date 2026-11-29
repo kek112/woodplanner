@@ -42,14 +42,56 @@ final class AssemblyResult {
   const AssemblyResult(this.boxes, this.unplaced, this.warnings);
 }
 
+/// Alle Paare (Reihenfolge wie in [boxes]), deren Quader sich echt
+/// überschneiden; bloßes Berühren zählt nicht.
+List<(PartBox, PartBox)> overlappingPairs(List<PartBox> boxes) {
+  final pairs = <(PartBox, PartBox)>[];
+  for (var i = 0; i < boxes.length; i++) {
+    for (var j = i + 1; j < boxes.length; j++) {
+      final p = boxes[i], q = boxes[j];
+      if (p.x < q.x + q.dx &&
+          q.x < p.x + p.dx &&
+          p.y < q.y + q.dy &&
+          q.y < p.y + p.dy &&
+          p.z < q.z + q.dz &&
+          q.z < p.z + p.dz) {
+        pairs.add((p, q));
+      }
+    }
+  }
+  return pairs;
+}
+
 abstract final class Assembly {
+  /// Höchstzahl an Quadern, die noch gezeichnet werden.
+  static const int maxBoxes = 500;
+
+  static const String tooManyBoxesWarning =
+      'Zu viele Teile für die Zeichnung (über $maxBoxes).';
+
   /// Berechnet die 3D-Quader aller Teile mit `pos`. Wirft nie.
-  static AssemblyResult layout(ProjectTypeDef def, ProjectInput input) {
-    final run = Calculator.calculateRun(def, input);
+  static AssemblyResult layout(ProjectTypeDef def, ProjectInput input) =>
+      layoutFromRun(def, Calculator.calculateRun(def, input));
+
+  /// Wie [layout], aber aus einem bereits berechneten [run]. Wirft nie.
+  /// Mehr als [maxBoxes] Quader: keine Quader, nur [tooManyBoxesWarning].
+  static AssemblyResult layoutFromRun(ProjectTypeDef def, CalcRun run) {
     final lines = run.result.parts;
     final boxes = <PartBox>[];
     final unplaced = <String>[];
     final warnings = <String>[];
+    var total = 0;
+    for (var n = 0; n < lines.length; n++) {
+      if (def.parts[run.partSources[n]].pos != null) total += lines[n].count;
+    }
+    if (total > maxBoxes) {
+      return AssemblyResult(const [], [
+        for (var n = 0; n < lines.length; n++)
+          if (def.parts[run.partSources[n]].pos == null) lines[n].name,
+      ], const [
+        tooManyBoxesWarning
+      ]);
+    }
     for (var n = 0; n < lines.length; n++) {
       final line = lines[n];
       final idx = run.partSources[n];

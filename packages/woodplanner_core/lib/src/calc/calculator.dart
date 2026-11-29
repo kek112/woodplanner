@@ -35,15 +35,8 @@ abstract final class Calculator {
   }
 
   /// Berechnet Stückliste, Werkzeuge, Verbrauchsmaterial und Hinweise. Wirft nie.
-  static CalcResult calculate(ProjectTypeDef def, ProjectInput input) {
-    try {
-      return _Run(def, reconcile(def, input)).run().result;
-    } catch (e) {
-      final msg = e is EvalException ? e.message : e.toString();
-      return CalcResult(const [], const [], const [],
-          ['Berechnung fehlgeschlagen: $msg'], const []);
-    }
-  }
+  static CalcResult calculate(ProjectTypeDef def, ProjectInput input) =>
+      calculateRun(def, input).result;
 }
 
 /// Wertet [c] aus; Fehler werden als Warnung `Formel in PFAD: MELDUNG` gemeldet.

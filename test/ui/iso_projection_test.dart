@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -64,4 +65,91 @@ void main() {
     expect(tl.dx, closeTo(16, 1e-9));
     expect(tl.dy, closeTo(16, 1e-9));
   });
+
+  List<PartBox> builtin(String id, double f, [Map<String, int> v = const {}]) {
+    final def = BuiltinTypes.get(id)!;
+    final d = defaults(def);
+    final inp = d.copyWith(values: {
+      ...d.values,
+      for (final e in v.entries) e.key: NumValue(e.value),
+    });
+    return explode(Assembly.layout(def, inp).boxes, f);
+  }
+
+  test('paintOrder: Sideboard Abstand 0,4 – Fachboden vor beiden Türen', () {
+    final order = paintOrder(builtin('sideboard', 0.4));
+    final shelf = order.indexWhere((b) => b.name == 'Fachboden');
+    final doors = [
+      for (var i = 0; i < order.length; i++)
+        if (order[i].name == 'Tür') i
+    ];
+    expect(doors.length, 2);
+    for (final d in doors) {
+      expect(shelf, lessThan(d));
+    }
+  });
+
+  test('paintOrder: Werkbank Abstand 0 – Beine und Zargen oben vor Arbeitsplatte',
+      () {
+    final order = paintOrder(builtin('werkbank', 0));
+    final top = order.indexWhere((b) => b.name == 'Arbeitsplatte');
+    final before = [
+      for (var i = 0; i < order.length; i++)
+        if (order[i].name == 'Bein' || order[i].name.endsWith('zarge oben')) i
+    ];
+    expect(before.length, 8);
+    for (final i in before) {
+      expect(i, lessThan(top), reason: order[i].toString());
+    }
+  });
+
+  // Silhouetten überlappen echt (Trennachsen x−z, y−x, y−z).
+  bool screenOverlap(PartBox a, PartBox b) {
+    (double, double) proj(PartBox q, int ax, int ay, int az) {
+      var lo = double.infinity, hi = -double.infinity;
+      for (final x in [q.x, q.x + q.dx]) {
+        for (final y in [q.y, q.y + q.dy]) {
+          for (final z in [q.z, q.z + q.dz]) {
+            final v = (ax * x + ay * y + az * z).toDouble();
+            lo = math.min(lo, v);
+            hi = math.max(hi, v);
+          }
+        }
+      }
+      return (lo, hi);
+    }
+
+    for (final (ax, ay, az) in const [(1, 0, -1), (-1, 1, 0), (0, 1, -1)]) {
+      final p = proj(a, ax, ay, az), q = proj(b, ax, ay, az);
+      if (p.$2 <= q.$1 || q.$2 <= p.$1) return false;
+    }
+    return true;
+  }
+
+  bool behind(PartBox a, PartBox b) =>
+      a.x + a.dx <= b.x || a.y + a.dy <= b.y || a.z + a.dz <= b.z;
+
+  for (final f in [0.0, 0.4, 1.0]) {
+    for (final (id, v) in const [
+      ('sideboard', <String, int>{}),
+      ('sideboard', {'sockel': 100}),
+      ('nachtschrank', <String, int>{}),
+      ('werkbank', <String, int>{}),
+    ]) {
+      test('paintOrder: keine falsch sortierten Paare ($id $v, Abstand $f)', () {
+        final order = paintOrder(builtin(id, f, v));
+        final bad = <String>[];
+        for (var i = 0; i < order.length; i++) {
+          for (var j = i + 1; j < order.length; j++) {
+            final a = order[i], b = order[j];
+            // b liegt vor a gezeichnet hinten, obwohl es hinter a liegt.
+            if (behind(b, a) && !behind(a, b) && screenOverlap(a, b)) {
+              bad.add('${b.name}#${b.instance} vor ${a.name}#${a.instance}');
+            }
+          }
+        }
+        expect(bad, isEmpty);
+      });
+    }
+  }
 }

@@ -132,8 +132,9 @@ class ParamsController extends ChangeNotifier {
   }
 
   void _recalc() {
-    result = Calculator.calculate(def, input);
-    assembly = Assembly.layout(def, input);
+    final run = Calculator.calculateRun(def, input);
+    result = run.result;
+    assembly = Assembly.layoutFromRun(def, run);
   }
 
   void _flush() {

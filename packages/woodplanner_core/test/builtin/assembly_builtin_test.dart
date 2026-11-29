@@ -47,7 +47,14 @@ void main() {
     final r = layout('sideboard', v: {'sockel': 100});
     expect(r.unplaced, isEmpty);
     expect(r.boxes.where((b) => b.name.startsWith('Sockelblende')).length, 4);
-    expect(overlaps('sideboard'), isEmpty);
+    expect(overlappingPairs(r.boxes), isEmpty);
+  });
+
+  test('Nachtschrank mit Sockel', () {
+    final r = layout('nachtschrank', v: {'sockel': 100});
+    expect(r.unplaced, isEmpty);
+    expect(r.boxes.any((b) => b.y >= 100), isTrue);
+    expect(overlappingPairs(r.boxes), isEmpty);
   });
 
   test('Nachtschrank', () {

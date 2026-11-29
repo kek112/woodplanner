@@ -55,4 +55,36 @@ void main() {
     expect(r.warnings.single, startsWith('Formel in parts['));
     expect(r.warnings.single, contains('parts[0].pos.x'));
   });
+
+  test('layoutFromRun entspricht layout', () {
+    final d = testDef(params: _params, parts: '$_side,$_floor');
+    final input = ProjectInput(const {}, 'schrauben');
+    final run = Calculator.calculateRun(d, input);
+    expect(Assembly.layoutFromRun(d, run).boxes,
+        Assembly.layout(d, input).boxes);
+  });
+
+  test('über 500 Quader: keine Quader, Warnung', () {
+    final r = _layout(
+        '{"name":"Klotz","count":501,"length":10,"width":10,"thickness":10,"pos":{"x":0,"y":0,"z":0}}');
+    expect(r.boxes, isEmpty);
+    expect(r.warnings, contains(Assembly.tooManyBoxesWarning));
+    expect(Assembly.tooManyBoxesWarning,
+        'Zu viele Teile für die Zeichnung (über 500).');
+    expect(r.unplaced, isEmpty);
+  });
+
+  test('genau 500 Quader sind erlaubt', () {
+    final r = _layout(
+        '{"name":"Klotz","count":500,"length":10,"width":10,"thickness":10,"pos":{"x":"i*10","y":0,"z":0}}');
+    expect(r.boxes.length, 500);
+  });
+
+  test('overlappingPairs: echte Überschneidung, Berühren zählt nicht', () {
+    const a = PartBox(1, 'A', 0, 0, 0, 0, 10, 10, 10);
+    const b = PartBox(2, 'B', 0, 5, 5, 5, 10, 10, 10);
+    const c = PartBox(3, 'C', 0, 10, 0, 0, 10, 10, 10);
+    expect(overlappingPairs([a, b, c]), [(a, b), (b, c)]);
+    expect(overlappingPairs([a, c]), isEmpty);
+  });
 }
