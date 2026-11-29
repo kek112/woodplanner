@@ -46,4 +46,9 @@ void main() {
     expect(prompt.endsWith('\nMein Werkstück: '), isTrue);
     expect(PromptGenerator.generate(), prompt);
   });
+
+  test('documentsPositions', () {
+    expect(prompt, contains('Position für die Explosionszeichnung'));
+    expect(prompt, contains('orient'));
+  });
 }

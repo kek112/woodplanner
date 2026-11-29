@@ -120,6 +120,25 @@ perJoint 2. Ist `count` 0 oder kleiner, entfällt die Stelle. Um eine Verbindung
 - `warnings[]`: `{ "when": "...", "text": "..." }`. Erscheint, wenn die Formel nicht 0 ergibt.
 - `notes[]`: `{ "text": "...", "when": "..." }` (`when` optional). Reine Information.
 
+### Position für die Explosionszeichnung
+
+Koordinaten in mm: x = Breite (links → rechts), y = Höhe (unten → oben), z = Tiefe
+(hinten → vorne). Der Ursprung ist die hintere linke untere Ecke des Korpus.
+
+- `pos` (je Teil): `{ "x": "...", "y": "...", "z": "..." }`, alle drei sind Formeln. Sie
+  geben die hintere linke untere Ecke des Teils an. `i` ist die laufende Nummer des
+  Exemplars (0, 1, …) und nur in `pos` verfügbar. Zwei Seitenwände:
+  `"pos": { "x": "i * (B - s)", "y": 0, "z": 0 }`.
+- `orient` (optional, Standard `"xzy"`): drei Buchstaben, auf welcher Achse `length`,
+  `width` und `thickness` liegen. Beispiele:
+  - liegendes Brett (Boden, Deckel): `"xzy"`
+  - stehende Seitenwand: `"yzx"`
+  - Rückwand oder Tür: `"yxz"`
+- `step` (optional): Nummer des Bauschritts. Kann weggelassen werden.
+
+Jedes Teil bekommt `pos`. Teile dürfen sich im zusammengebauten Zustand nicht überlappen
+(Berührung ist erlaubt).
+
 ### Beispiel (`example`) und Probe-Rechnung
 
 `example` hat `inputs` (Objekt: Parameter-Key → Wert; Zahlen für `length`, `int` und
