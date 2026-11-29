@@ -20,12 +20,12 @@ const werkbankJson = r'''{
     "qz": "B - 2*ue - 2*q"
   },
   "parts": [
-    { "name": "Bein", "count": "4", "length": "H - p", "material": "q" },
-    { "name": "Längszarge oben", "count": "2", "length": "lz", "material": "q" },
-    { "name": "Querzarge oben", "count": "2", "length": "qz", "material": "q" },
-    { "name": "Längszarge unten", "count": "2", "length": "lz", "material": "q", "when": "ablage" },
-    { "name": "Querzarge unten", "count": "2", "length": "qz", "material": "q", "when": "ablage" },
-    { "name": "Arbeitsplatte", "count": "1", "length": "L", "width": "B", "material": "p" },
+    { "name": "Bein", "count": "4", "length": "H - p", "material": "q", "pos": { "x": "ue + (i - 2*floor(i/2)) * (L - 2*ue - q)", "y": "0", "z": "ue + floor(i/2) * (B - 2*ue - q)" }, "orient": "yxz" },
+    { "name": "Längszarge oben", "count": "2", "length": "lz", "material": "q", "pos": { "x": "ue + q", "y": "H - p - q", "z": "ue + i * (B - 2*ue - q)" }, "orient": "xyz" },
+    { "name": "Querzarge oben", "count": "2", "length": "qz", "material": "q", "pos": { "x": "ue + i * (L - 2*ue - q)", "y": "H - p - q", "z": "ue + q" }, "orient": "zyx" },
+    { "name": "Längszarge unten", "count": "2", "length": "lz", "material": "q", "when": "ablage", "pos": { "x": "ue + q", "y": "zu", "z": "ue + i * (B - 2*ue - q)" }, "orient": "xyz" },
+    { "name": "Querzarge unten", "count": "2", "length": "qz", "material": "q", "when": "ablage", "pos": { "x": "ue + i * (L - 2*ue - q)", "y": "zu", "z": "ue + q" }, "orient": "zyx" },
+    { "name": "Arbeitsplatte", "count": "1", "length": "L", "width": "B", "material": "p", "pos": { "x": "0", "y": "H - p", "z": "0" }, "orient": "xzy" },
     {
       "name": "Ablageplatte",
       "count": "1",
@@ -33,7 +33,9 @@ const werkbankJson = r'''{
       "width": "B - 2*ue",
       "material": "multiplex-18",
       "note": "an den Beinen ausklinken",
-      "when": "ablage"
+      "when": "ablage",
+      "pos": { "x": "ue", "y": "zu + q", "z": "ue" },
+      "orient": "xzy"
     }
   ],
   "joints": [
