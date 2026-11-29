@@ -29,6 +29,9 @@ void main() {
 
     await tester.tap(find.text('Ergebnis'));
     await tester.pumpAndSettle();
+    expect(find.text('Zeichnung'), findsOneWidget);
+    await tester.tap(find.text('Bauteile'));
+    await tester.pumpAndSettle();
     expect(find.text('Seitenwand'), findsWidgets);
     expect(find.byIcon(Icons.error_outline), findsNothing);
     await tester.pumpWidget(const SizedBox());

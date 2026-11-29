@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:woodplanner_core/woodplanner_core.dart' hide Material;
 
+import 'drawing/drawing_view.dart';
 import 'params_controller.dart';
 
 /// Ergebnis als eigener Screen (schmale Layouts); aktualisiert sich live.
@@ -12,38 +13,102 @@ class ResultScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ergebnis')),
-      body: ListenableBuilder(
-        listenable: controller,
-        builder: (_, _) => ResultView(result: controller.result),
-      ),
+      body: ResultView(controller: controller),
     );
   }
 }
 
-class ResultView extends StatelessWidget {
-  final CalcResult result;
-  const ResultView({super.key, required this.result});
+/// Tabs Zeichnung, Bauteile, Werkzeug, Material. Auswahl und aktiver Tab
+/// liegen hier, damit Zeichnung und Stückliste synchron bleiben.
+class ResultView extends StatefulWidget {
+  final ParamsController controller;
+  const ResultView({super.key, required this.controller});
+
+  @override
+  State<ResultView> createState() => _ResultViewState();
+}
+
+class _ResultViewState extends State<ResultView>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  int? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 4, vsync: this)..addListener(_onTab);
+  }
+
+  void _onTab() {
+    // Auf dem Zeichnen-Tab gehört die Wischgeste dem Zoom/Verschieben.
+    if (!_tabs.indexIsChanging) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _select(int? n) => setState(() => _selected = n);
+
+  void _selectFromList(int n) {
+    setState(() => _selected = n);
+    _tabs.animateTo(0);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Column(
-        children: [
-          const TabBar(tabs: [
-            Tab(text: 'Bauteile'),
-            Tab(text: 'Werkzeug'),
-            Tab(text: 'Material'),
-          ]),
-          Expanded(
-            child: TabBarView(children: [
-              _PartsTab(result: result),
-              _ToolsTab(result: result),
-              _ConsumablesTab(result: result),
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final result = widget.controller.result;
+        final assembly = widget.controller.assembly;
+        final sel = (_selected != null &&
+                _selected! >= 1 &&
+                _selected! <= result.parts.length)
+            ? _selected
+            : null;
+        String? caption;
+        if (sel != null) {
+          final p = result.parts[sel - 1];
+          caption = '$sel ${p.name} · ${p.count}× '
+              '${p.lengthMm} × ${p.widthMm} × ${p.thicknessMm} mm';
+        }
+        return Column(
+          children: [
+            TabBar(controller: _tabs, tabs: const [
+              Tab(text: 'Zeichnung'),
+              Tab(text: 'Bauteile'),
+              Tab(text: 'Werkzeug'),
+              Tab(text: 'Material'),
             ]),
-          ),
-        ],
-      ),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                physics: _tabs.index == 0
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                children: [
+                  DrawingView(
+                    assembly: assembly,
+                    selected: sel,
+                    onSelect: _select,
+                    caption: caption,
+                  ),
+                  _PartsTab(
+                    result: result,
+                    selected: sel,
+                    onSelect: _selectFromList,
+                  ),
+                  _ToolsTab(result: result),
+                  _ConsumablesTab(result: result),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -91,7 +156,10 @@ class _Messages extends StatelessWidget {
 
 class _PartsTab extends StatelessWidget {
   final CalcResult result;
-  const _PartsTab({required this.result});
+  final int? selected;
+  final ValueChanged<int> onSelect;
+  const _PartsTab(
+      {required this.result, required this.selected, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {
@@ -101,31 +169,69 @@ class _PartsTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         _Messages(result),
-        for (final p in result.parts)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p.name, style: t.titleLarge),
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                        text: '${p.count}×',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    TextSpan(
-                        text:
-                            '  ${p.lengthMm} × ${p.widthMm} × ${p.thicknessMm} mm'
-                            '   ${p.material}'),
-                  ]),
-                  style: t.bodyLarge,
-                ),
-                if (p.note != null)
-                  Text(p.note!, style: t.bodySmall?.copyWith(color: muted)),
-              ],
-            ),
-          ),
+        for (var i = 0; i < result.parts.length; i++)
+          _partRow(context, i + 1, result.parts[i], t, muted),
       ],
+    );
+  }
+
+  Widget _partRow(BuildContext context, int n, PartLine p, TextTheme t,
+      Color muted) {
+    final scheme = Theme.of(context).colorScheme;
+    final isSel = n == selected;
+    return Material(
+      color: isSel ? scheme.secondaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => onSelect(n),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                margin: const EdgeInsets.only(right: 12, top: 2),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: scheme.primary, shape: BoxShape.circle),
+                child: Text('$n',
+                    style: TextStyle(
+                        color: scheme.onPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        height: 1)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.name, style: t.titleLarge),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(
+                            text: '${p.count}×',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        TextSpan(
+                            text:
+                                '  ${p.lengthMm} × ${p.widthMm} × ${p.thicknessMm} mm'
+                                '   ${p.material}'),
+                      ]),
+                      style: t.bodyLarge,
+                    ),
+                    if (p.note != null)
+                      Text(p.note!,
+                          style: t.bodySmall?.copyWith(color: muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
