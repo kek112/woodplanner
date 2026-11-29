@@ -4,7 +4,7 @@ Stand: 2026-11-29
 
 ## Absicht
 
-Eine Android-App, die komplett lokal (offline, ohne Server, ohne Konto) läuft.
+Eine App für Android und den Browser, die komplett lokal läuft: offline, ohne Server für Daten und ohne Konto.
 Der Nutzer wählt einen **Projekttyp** (z. B. Sideboard), gibt **Außenmaße und
 wenige Optionen** ein, und die App **berechnet** daraus:
 
@@ -43,7 +43,7 @@ und Stärke wählbar.
 - Zeichnungen, 3D-Ansicht, Explosionszeichnung.
 - Zuschnittoptimierung (wie man die Teile aus einer Platte schneidet).
 - Preise, Einkaufsliste mit Shop-Anbindung.
-- Cloud-Sync, Konten, iOS.
+- Cloud-Sync, Konten, iOS (technisch später mit Flutter möglich, aber nicht Teil von Version 1).
 - Projekte, bei denen der Nutzer Teile einzeln von Hand eingibt (Variante A).
 - **Jede direkte KI-Anbindung**: keine API, kein Netzwerkzugriff, keine API-Schlüssel.
 - Ausführbarer Code in Definitionen (Skripte). Formeln sind reine Rechenausdrücke.
@@ -63,7 +63,8 @@ und Stärke wählbar.
 
 ## Vorgaben
 
-- Android, läuft offline. Keine Netzwerk-Berechtigung.
+- Läuft auf **Android** (APK) und im **Browser** (Flutter Web, als GitHub Pages veröffentlicht).
+- Offline: Android ohne Netzwerk-Berechtigung im Release-Manifest. Im Browser wird die App einmal geladen und läuft danach über den Service Worker auch offline. Alle Daten bleiben im Browser (IndexedDB) bzw. auf dem Gerät.
 - Alle Maße intern in **ganzen Millimetern** (Int). Gerundet wird nur bei
   Divisionen, und zwar abrunden (lieber 1 mm Luft als 1 mm zu viel).
 
@@ -71,8 +72,8 @@ und Stärke wählbar.
 
 | Ansatz | Bewertung |
 |---|---|
-| **A: Native Kotlin + Jetpack Compose + Room** | **Gewählt.** Der Standard für Android, läuft offline, gut testbar. |
-| B: Flutter | Plattformübergreifend, hier aber nur Zusatzaufwand ohne Gewinn. |
+| A: Native Kotlin + Jetpack Compose + Room | Ursprünglich gewählt und bis zum Rechenkern umgesetzt. Läuft nur auf Android. |
+| **B: Flutter (Dart)** | **Gewählt (Änderung am 2026-11-29).** Der Nutzer will die App auch im Browser nutzen. Eine Codebasis für Android und Web. Der Kotlin-Kern wird nach Dart portiert, mit denselben Tests und JSON-Definitionen. |
 | C: Offline-Web-App (PWA) | Fühlt sich nicht wie eine App an, lokale Speicherung weniger zuverlässig. |
 
 Für die Erweiterbarkeit:
@@ -80,7 +81,7 @@ Für die Erweiterbarkeit:
 | Ansatz | Bewertung |
 |---|---|
 | **A: Alle Projekttypen als Definition (JSON) mit eigenem, sicherem Formelrechner** | **Gewählt.** Nur ein Rechenweg. Die eingebauten Typen beweisen, dass das Format ausreicht. |
-| B: Eingebaute Typen in Kotlin, nur neue als JSON | Zwei Systeme, das Format hinkt hinterher. |
+| B: Eingebaute Typen fest im Code, nur neue als JSON | Zwei Systeme, das Format hinkt hinterher. |
 | C: Definitionen als Skript (JS/Lua) | Fremden Code ausführen ist riskant, schwer prüfbar und für Maßberechnungen unnötig. |
 
 Grundsatzentscheidung des Nutzers: **Variante B.** Projekte entstehen aus
@@ -89,28 +90,28 @@ eingegeben.
 
 ## Architektur
 
-Zwei Gradle-Module:
+Ein Flutter-Projekt im Repository-Wurzelverzeichnis plus ein reines Dart-Paket:
 
-- **`core`**: reines Kotlin/JVM, ohne Android-Abhängigkeit, vollständig mit JUnit
-  getestet. Enthält:
+- **`packages/woodplanner_core`**: reines Dart, ohne Flutter-Abhängigkeit,
+  vollständig mit `package:test` getestet. Es ist eine 1:1-Portierung des fertigen
+  Kotlin-Kerns. Die JSON-Definitionen und `format.md` werden unverändert übernommen,
+  die Tests mit denselben Erwartungswerten portiert. Enthält:
   - **Formelrechner**: Parser und Auswerter für die Formelsprache (siehe unten).
   - **Definitions-Lader**: JSON → geprüftes Modell, mit verständlichen
     Fehlermeldungen samt Pfad (z. B. `parts[2].length: unbekannte Variable "Hoehe"`).
   - **Validator**: Prüfungen beim Import (siehe unten).
   - **Rechenmaschine**: `calculate(definition, parameterwerte) ->
-    Result(parts, tools, consumables, warnings)`.
+    Result(parts, tools, consumables, warnings, notes)`.
   - **Kataloge**: Materialien, Werkzeuge, Verbindungsarten mit Größentabellen.
-    Definitionen verweisen per ID darauf.
-  - **Eingebaute Definitionen** als JSON-Ressourcen
-    (`core/src/main/resources/projecttypes/sideboard.json` usw.).
-  - **Prompt-Generator**: baut den KI-Prompt aus Formatbeschreibung, Katalog-IDs
-    und einer eingebauten Definition als Beispiel. So passt der Prompt immer zum
-    aktuellen Format.
-- **`app`**: Android, Jetpack Compose (Material 3), Room, ViewModels,
-  Zwischenablage, Teilen/Datei-Import über das Android-System (Storage Access
-  Framework).
+  - **Eingebaute Definitionen** als JSON (`lib/src/builtin/*.json` als Dart-Strings
+    oder Assets, damit sie auch im Browser ohne Dateisystem verfügbar sind).
+  - **Prompt-Generator**.
+- **App (`lib/`)**: Flutter, Material 3, Plattformen Android und Web.
+  Speicherung mit **sembast** (Android: Datei im App-Verzeichnis; Web: IndexedDB über
+  `sembast_web`), Zwischenablage über `Clipboard`, Datei-Import über `file_picker`,
+  Export über das Teilen-Menü (Android) bzw. Datei-Download (Web).
 
-Gespeichert wird in Room:
+Gespeichert wird in sembast (zwei Stores):
 
 - **Projekt**: Name, Typ-ID, Parameterwerte als JSON, Erstell- und Änderungsdatum.
   Stückliste, Werkzeug und Material werden bei jeder Anzeige neu berechnet.
@@ -450,9 +451,9 @@ bei Dübeln oder mehr Fachböden, als in die Höhe passen.
 
 ## Bewusst dem Umsetzenden überlassen
 
-- Exakte Bibliotheksversionen, Navigation (Compose Navigation), DI (manuell oder Hilt).
+- Exakte Bibliotheksversionen, Navigation, State-Management (einfach halten).
 - Visuelles Design im Rahmen von Material 3, App-Icon.
-- Wie die Parameter im JSON abgelegt werden und wie Room-Migrationen aussehen.
+- Wie die Parameter im JSON abgelegt werden.
 - CI (z. B. GitHub Actions: Build und Unit-Tests).
 - Min-SDK: Vorschlag API 26.
 
