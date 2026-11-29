@@ -17,7 +17,9 @@ object BuiltinTypes {
         val url = BuiltinTypes::class.java.getResource("/projecttypes/$id.json") ?: return null
         val text = url.readText(Charsets.UTF_8)
         return when (val r = DefinitionParser.parse(text)) {
-            is ParseResult.Ok -> r.def
+            is ParseResult.Ok -> r.def.also {
+                if (it.id != id) throw IllegalStateException("Eingebaute Definition $id hat abweichende id '${it.id}'")
+            }
             is ParseResult.Failed -> throw IllegalStateException("Eingebaute Definition $id ungültig: ${r.errors}")
         }
     }

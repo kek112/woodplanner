@@ -78,8 +78,8 @@ object StaticChecks {
                     if (it == null) err("$b.material", "unbekanntes Material \"$mat\"")
                 }
             }
-            if ((p.width == null || p.thickness == null) && kind != MaterialKind.KANTHOLZ)
-                err(b, "Breite und Dicke dürfen nur bei Kantholz fehlen")
+            if (p.width == null && kind != MaterialKind.KANTHOLZ) err("$b.width", "Breite darf nur bei Kantholz fehlen")
+            if (p.thickness == null && kind == null) err("$b.thickness", "Dicke fehlt (oder Material angeben)")
         }
 
         // Verbindungen

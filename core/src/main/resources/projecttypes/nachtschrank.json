@@ -88,16 +88,14 @@
       "count": "2",
       "length": "hk",
       "width": "T",
-      "material": "s",
-      "thickness": "s"
+      "material": "s"
     },
     {
       "name": "Boden/Deckel",
       "count": "2",
       "length": "innenB",
       "width": "T",
-      "material": "s",
-      "thickness": "s"
+      "material": "s"
     },
     {
       "name": "Fachboden",
@@ -105,7 +103,6 @@
       "length": "innenB - 2",
       "width": "T - 20",
       "material": "s",
-      "thickness": "s",
       "when": "n > 0"
     },
     {
@@ -113,8 +110,7 @@
       "count": "1",
       "length": "hk",
       "width": "B",
-      "material": "r",
-      "thickness": "r"
+      "material": "r"
     },
     {
       "name": "Tür",
@@ -122,7 +118,6 @@
       "length": "th",
       "width": "B - 4",
       "material": "s",
-      "thickness": "s",
       "when": "tueren == 1"
     },
     {
@@ -131,7 +126,6 @@
       "length": "th",
       "width": "floor((B - 7) / 2)",
       "material": "s",
-      "thickness": "s",
       "when": "tueren == 2"
     },
     {
@@ -140,7 +134,6 @@
       "length": "B",
       "width": "sockel",
       "material": "s",
-      "thickness": "s",
       "when": "sockel > 0"
     },
     {
@@ -149,7 +142,6 @@
       "length": "T - 2*s",
       "width": "sockel",
       "material": "s",
-      "thickness": "s",
       "when": "sockel > 0"
     }
   ],
@@ -233,7 +225,7 @@
       "text": "Breite zu klein für die Materialstärke"
     },
     {
-      "when": "n > 0 and (hk - 2*s) / (n + 1) < 100",
+      "when": "n > 0 and (hk - 2*s - n*s) / (n + 1) < 100",
       "text": "Fachabstand unter 100 mm"
     },
     {

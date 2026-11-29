@@ -96,6 +96,16 @@ class KorpusTest {
         }
     }
 
+    @Test fun fachabstandWarnung() {
+        assertFalse(calc("nachtschrank").warnings.contains("Fachabstand unter 100 mm"))
+        assertTrue(calc("nachtschrank", null, "n" to 4).warnings.contains("Fachabstand unter 100 mm"))
+    }
+
+    @Test fun topfbandStufen() {
+        assertEquals(6, calc("sideboard", null, "H" to 1200).cons("Topfband mit Montageplatte"))
+        assertEquals(8, calc("sideboard", null, "H" to 1800).cons("Topfband mit Montageplatte"))
+    }
+
     @Test fun registry() {
         assertEquals(setOf("sideboard", "nachtschrank"), BuiltinTypes.ids)
         assertEquals(null, BuiltinTypes.get("gibtsnicht"))

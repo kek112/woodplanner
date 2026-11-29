@@ -90,12 +90,21 @@ class StaticChecksTest {
 
     @Test fun missingWidthNeedsKantholz() {
         val e = check(def(part = """{"name":"Latte","count":"2","length":"B","material":"multiplex-18"}"""))
-        assertEquals(listOf("parts[0]"), e.map { it.path })
+        assertEquals(listOf("parts[0].width"), e.map { it.path })
+        assertEquals("Breite darf nur bei Kantholz fehlen", e.single().message)
         assertEquals(emptyList<DefError>(), check(def(part = """{"name":"Latte","count":"2","length":"B","material":"kantholz-45"}""")))
         val m = """{"key":"M","label":"Mat","type":"material","kind":"kantholz","default":"kantholz-60"}"""
         val viaParam = check(def(params = """{"key":"B","label":"B","type":"length","default":450,"min":200,"max":1200},$m""",
             part = """{"name":"Latte","count":"2","length":"B","material":"M"}"""))
         assertEquals(emptyList<DefError>(), viaParam)
+    }
+
+    @Test fun thicknessFromMaterial() {
+        val ok = check(def(part = """{"name":"Brett","count":"2","length":"B","width":"100","material":"multiplex-18"}"""))
+        assertEquals(emptyList<DefError>(), ok)
+        val e = check(def(part = """{"name":"Brett","count":"2","length":"B","width":"100"}"""))
+        assertEquals(listOf("parts[0].thickness"), e.map { it.path })
+        assertEquals("Dicke fehlt (oder Material angeben)", e.single().message)
     }
 
     @Test fun unknownTool() {
