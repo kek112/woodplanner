@@ -83,6 +83,8 @@ class _SectionCard extends StatelessWidget {
 }
 
 class _FaceView extends StatelessWidget {
+  /// Kleinste gezeichnete Seite in px.
+  static const minSide = 60.0;
   final Face face;
   final PartBox box;
   final List<Hole> holes;
@@ -98,23 +100,39 @@ class _FaceView extends StatelessWidget {
           .clamp(50.0, 2000.0);
       const maxH = 340.0;
       final scale = [maxW / w, maxH / h, 1.0].reduce((a, b) => a < b ? a : b);
+      // Schmale Flächen: kurze Seite mindestens [minSide] px, dann nicht
+      // maßstäblich.
+      final sx = w * scale < minSide ? minSide / w : scale;
+      final sy = h * scale < minSide ? minSide / h : scale;
+      final distorted = sx != scale || sy != scale;
       final p = FacePainter(
         face: face,
         wMm: w,
         hMm: h,
         holes: holes,
-        scale: scale,
+        scaleX: sx,
+        scaleY: sy,
         line: scheme.onSurface,
         hole: scheme.primary,
         dim: scheme.onSurfaceVariant,
         fill: scheme.surfaceContainerHighest.withValues(alpha: .5),
       );
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Semantics(
-          label: 'Ansicht Fläche ${face.label}, ${fmtMm(w)} × ${fmtMm(h)} mm',
-          child: CustomPaint(size: p.total, painter: p),
-        ),
+      final t = Theme.of(context).textTheme;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Blick von ${face.label} (außen)', style: t.bodySmall),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              label:
+                  'Ansicht Fläche ${face.label}, ${fmtMm(w)} × ${fmtMm(h)} mm',
+              child: CustomPaint(size: p.total, painter: p),
+            ),
+          ),
+          if (distorted) Text('nicht maßstäblich', style: t.bodySmall),
+          if (!p.showDims) Text('Maße siehe Tabelle', style: t.bodySmall),
+        ],
       );
     });
   }

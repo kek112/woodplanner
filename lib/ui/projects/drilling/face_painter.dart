@@ -24,15 +24,26 @@ String fmtMm(double v) {
   return (boxSize(b, ax.h).toDouble(), boxSize(b, ax.v).toDouble());
 }
 
-/// Maßstäbliche Ansicht einer Fläche mit Bohrungen und Maßzahlen.
+/// Wird die Fläche waagerecht gespiegelt gezeichnet, damit sie von außen
+/// gesehen erscheint? (rechts, hinten, unten; sonst wäre es der Blick von
+/// innen.)
+bool faceFlipped(Face f) =>
+    f == Face.rechts || f == Face.hinten || f == Face.unten;
+
+/// Ab dieser Anzahl Bohrungen keine Maßzahlen in der Ansicht.
+const int maxDimensionedHoles = 12;
+
+/// Ansicht einer Fläche mit Bohrungen und Maßzahlen, von außen gesehen.
 ///
-/// Waagerecht läuft x (bei Seitenflächen z, hinten links), senkrecht y
-/// (unten unten); bei Ober-/Unterseite läuft z von hinten (oben) nach vorne.
+/// Waagerecht läuft x (bei Seitenflächen z), senkrecht y (unten unten); bei
+/// Ober-/Unterseite läuft z von hinten (oben) nach vorne. Flächen rechts,
+/// hinten und unten sind waagerecht gespiegelt (siehe [faceFlipped]).
+/// [scaleX] und [scaleY] können verschieden sein (nicht maßstäblich).
 class FacePainter extends CustomPainter {
   final Face face;
   final double wMm, hMm;
   final List<Hole> holes;
-  final double scale;
+  final double scaleX, scaleY;
   final Color line, hole, dim, fill;
   static const margin = EdgeInsets.fromLTRB(44, 22, 44, 22);
 
@@ -41,7 +52,8 @@ class FacePainter extends CustomPainter {
     required this.wMm,
     required this.hMm,
     required this.holes,
-    required this.scale,
+    required this.scaleX,
+    required this.scaleY,
     required this.line,
     required this.hole,
     required this.dim,
@@ -49,7 +61,24 @@ class FacePainter extends CustomPainter {
   });
 
   /// Bildschirmgröße der Fläche ohne Rand.
-  Size get rectSize => Size(wMm * scale, hMm * scale);
+  Size get rectSize => Size(wMm * scaleX, hMm * scaleY);
+
+  /// Maßzahlen je Bohrung zeichnen? Nur bis [maxDimensionedHoles].
+  bool get showDims => holes.length <= maxDimensionedHoles;
+
+  bool get _flip => faceFlipped(face);
+
+  /// Kantennamen an den vier Seiten der Ansicht.
+  ({String left, String right, String top, String bottom}) get edgeLabels {
+    final ax = faceAxes(face);
+    String edgeName(int axis, bool max) => Face.of(axis, max).label;
+    return (
+      left: edgeName(ax.h, _flip),
+      right: edgeName(ax.h, !_flip),
+      top: ax.v == 1 ? edgeName(1, true) : edgeName(2, false),
+      bottom: ax.v == 1 ? edgeName(1, false) : edgeName(2, true),
+    );
+  }
 
   /// Abstand [dist] von Kante [edge] in Bildpunkte auf der Achse.
   Offset pointOf(Hole h) {
@@ -58,7 +87,7 @@ class FacePainter extends CustomPainter {
     void put(Face e, double d) {
       final fromMin = !e.isMax;
       if (e.axis == ax.h) {
-        wx = fromMin ? d : wMm - d;
+        wx = fromMin != _flip ? d : wMm - d;
       } else {
         // senkrecht: y wächst nach oben, z (hinten) liegt oben
         final fromTop = ax.v == 1 ? e.isMax : !e.isMax;
@@ -68,7 +97,7 @@ class FacePainter extends CustomPainter {
 
     put(h.edgeA, h.distA);
     put(h.edgeB, h.distB);
-    return Offset(wx * scale, wy * scale);
+    return Offset(wx * scaleX, wy * scaleY);
   }
 
   /// Gesamtgröße inklusive Rand für die Beschriftung.
@@ -89,10 +118,10 @@ class FacePainter extends CustomPainter {
           ..strokeWidth = 1.5);
 
     final ax = faceAxes(face);
-    String edgeName(int axis, bool max) => Face.of(axis, max).label;
-    final leftE = edgeName(ax.h, false), rightE = edgeName(ax.h, true);
-    final topE = ax.v == 1 ? edgeName(1, true) : edgeName(2, false);
-    final botE = ax.v == 1 ? edgeName(1, false) : edgeName(2, true);
+    final labels = edgeLabels;
+    final leftE = labels.left, rightE = labels.right;
+    final topE = labels.top, botE = labels.bottom;
+    final scale = scaleX < scaleY ? scaleX : scaleY;
     _text(canvas, leftE, Offset(-4, rect.center.dy), line, 11,
         anchor: const Offset(1, .5));
     _text(canvas, rightE, Offset(rect.right + 4, rect.center.dy), line, 11,
@@ -116,15 +145,18 @@ class FacePainter extends CustomPainter {
       final vertDist = h.edgeA.axis == ax.h ? h.distB : h.distA;
       final hEdge = h.edgeA.axis == ax.h ? h.edgeA : h.edgeB;
       final vEdge = h.edgeA.axis == ax.h ? h.edgeB : h.edgeA;
-      final hx = hEdge.isMax ? rect.right : 0.0;
+      final hx = hEdge.isMax != _flip ? rect.right : 0.0;
       final vTop = ax.v == 1 ? vEdge.isMax : !vEdge.isMax;
       final vy = vTop ? 0.0 : rect.bottom;
-      canvas.drawLine(p, Offset(hx, p.dy), dimPaint);
-      canvas.drawLine(p, Offset(p.dx, vy), dimPaint);
-      _text(canvas, fmtMm(horizDist), Offset((p.dx + hx) / 2, p.dy), dim, 10,
-          anchor: const Offset(.5, 1.05));
-      _text(canvas, fmtMm(vertDist), Offset(p.dx, (p.dy + vy) / 2), dim, 10,
-          anchor: const Offset(-.1, .5));
+      if (showDims) {
+        canvas.drawLine(p, Offset(hx, p.dy), dimPaint);
+        canvas.drawLine(p, Offset(p.dx, vy), dimPaint);
+        _text(canvas, fmtMm(horizDist), Offset((p.dx + hx) / 2, p.dy), dim,
+            10,
+            anchor: const Offset(.5, 1.05));
+        _text(canvas, fmtMm(vertDist), Offset(p.dx, (p.dy + vy) / 2), dim, 10,
+            anchor: const Offset(-.1, .5));
+      }
 
       switch (h.kind) {
         case FastenerKind.taschenloch:
@@ -170,7 +202,8 @@ class FacePainter extends CustomPainter {
       old.face != face ||
       old.wMm != wMm ||
       old.hMm != hMm ||
-      old.scale != scale ||
+      old.scaleX != scaleX ||
+      old.scaleY != scaleY ||
       old.holes != holes ||
       old.line != line ||
       old.hole != hole;
