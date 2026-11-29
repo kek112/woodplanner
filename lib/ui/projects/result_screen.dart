@@ -31,7 +31,18 @@ class ResultView extends StatefulWidget {
 class _ResultViewState extends State<ResultView>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
-  int? _selected;
+
+  /// Auswahl als Nummer und Name, damit sie verfällt, wenn die Nummer nach
+  /// einer Eingabe ein anderes Teil meint.
+  (int, String)? _selected;
+
+  /// Ausgeblendete Teile (Nummer, Name); nur für diese Ansicht.
+  final Set<(int, String)> _hidden = {};
+
+  List<PartLine> get _parts => widget.controller.result.parts;
+
+  (int, String)? _key(int? n) =>
+      (n != null && n >= 1 && n <= _parts.length) ? (n, _parts[n - 1].name) : null;
 
   @override
   void initState() {
@@ -50,12 +61,30 @@ class _ResultViewState extends State<ResultView>
     super.dispose();
   }
 
-  void _select(int? n) => setState(() => _selected = n);
+  void _select(int? n) => setState(() => _selected = _key(n));
 
   void _selectFromList(int n) {
-    setState(() => _selected = n);
+    setState(() {
+      _selected = _key(n);
+      _hidden.remove(_selected);
+    });
     _tabs.animateTo(0);
   }
+
+  void _toggleHidden(int n) {
+    final k = _key(n);
+    if (k == null) return;
+    setState(() {
+      if (!_hidden.remove(k)) {
+        _hidden.add(k);
+        if (_selected == k) _selected = null;
+      }
+    });
+  }
+
+  /// Nur Einträge, deren Nummer noch dasselbe Teil meint.
+  bool _valid((int, String) k) =>
+      k.$1 >= 1 && k.$1 <= _parts.length && _parts[k.$1 - 1].name == k.$2;
 
   @override
   Widget build(BuildContext context) {
@@ -64,11 +93,12 @@ class _ResultViewState extends State<ResultView>
       builder: (context, _) {
         final result = widget.controller.result;
         final assembly = widget.controller.assembly;
-        final sel = (_selected != null &&
-                _selected! >= 1 &&
-                _selected! <= result.parts.length)
-            ? _selected
-            : null;
+        if (_selected != null && !_valid(_selected!)) _selected = null;
+        final sel = _selected?.$1;
+        final hidden = {
+          for (final k in _hidden)
+            if (_valid(k)) k.$1,
+        };
         String? caption;
         if (sel != null) {
           final p = result.parts[sel - 1];
@@ -95,6 +125,8 @@ class _ResultViewState extends State<ResultView>
                     selected: sel,
                     onSelect: _select,
                     caption: caption,
+                    hidden: hidden,
+                    onToggleHidden: _toggleHidden,
                   ),
                   _PartsTab(
                     result: result,

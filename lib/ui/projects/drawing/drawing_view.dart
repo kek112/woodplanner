@@ -14,12 +14,20 @@ class DrawingView extends StatefulWidget {
   /// Zeile unter der Zeichnung (Name und Maße des gewählten Teils).
   final String? caption;
 
+  /// Ausgeblendete Teilnummern.
+  final Set<int> hidden;
+
+  /// Schalter je Teil über der Zeichnung; ohne Rückruf keine Schalter.
+  final ValueChanged<int>? onToggleHidden;
+
   const DrawingView({
     super.key,
     required this.assembly,
     required this.selected,
     required this.onSelect,
     this.caption,
+    this.hidden = const {},
+    this.onToggleHidden,
   });
 
   @override
@@ -40,20 +48,48 @@ class _DrawingViewState extends State<DrawingView>
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     if (a.boxes.isEmpty) {
+      final String msg;
+      if (a.warnings.contains(Assembly.tooManyBoxesWarning)) {
+        msg = Assembly.tooManyBoxesWarning;
+      } else if (a.unplaced.isEmpty) {
+        msg = 'Keine Bauteile.';
+      } else {
+        msg = 'Für diesen Projekttyp sind keine Positionen hinterlegt.';
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            'Für diesen Projekttyp sind keine Positionen hinterlegt.',
-            style: t.bodyLarge,
-            textAlign: TextAlign.center,
-          ),
+          child: Text(msg, style: t.bodyLarge, textAlign: TextAlign.center),
         ),
       );
     }
     final exploded = explode(a.boxes, _factor);
+    final toggle = widget.onToggleHidden;
+    final chips = <int, String>{};
+    for (final b in a.boxes) {
+      chips.putIfAbsent(b.partNumber, () => b.name);
+    }
+    final chipNumbers = chips.keys.toList()..sort();
     return Column(
       children: [
+        if (toggle != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final n in chipNumbers)
+                  FilterChip(
+                    label: Text('$n ${chips[n]}'),
+                    selected: !widget.hidden.contains(n),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => toggle(n),
+                  ),
+              ],
+            ),
+          ),
         Expanded(
           child: ClipRect(
             child: InteractiveViewer(
@@ -61,7 +97,8 @@ class _DrawingViewState extends State<DrawingView>
               maxScale: 5,
               child: LayoutBuilder(builder: (context, box) {
                 final size = Size(box.maxWidth, box.maxHeight);
-                final geo = DrawingGeometry.build(exploded, size);
+                final geo = DrawingGeometry.build(exploded, size,
+                    hidden: widget.hidden);
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: (d) => widget.onSelect(geo.hit(d.localPosition)),

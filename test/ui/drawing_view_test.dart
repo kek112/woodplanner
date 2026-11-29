@@ -57,19 +57,119 @@ void main() {
     expect(find.text('1 Seitenwand · 2× 800 × 400 × 18 mm'), findsOneWidget);
   });
 
+  DrawingGeometry geometry(WidgetTester tester) => (tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<DrawingPainter>()
+          .single)
+      .geometry;
+
+  /// Mitte der Vorderfläche der ersten Tür, in globalen Koordinaten.
+  Offset doorPoint(WidgetTester tester) {
+    final geo = geometry(tester);
+    final d = geo.ordered.firstWhere((b) => b.name == 'Tür');
+    final local = geo.fit.apply(isoProject(
+        d.x + d.dx / 2, d.y + d.dy * 0.25, (d.z + d.dz).toDouble()));
+    final painter = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is DrawingPainter);
+    return tester.getTopLeft(painter) + local;
+  }
+
   testWidgets('Antippen der Zeichnung wählt Teil, Tippen ins Leere hebt auf',
       (tester) async {
     final c = await load(tester, 'sideboard');
     await pumpResult(tester, c);
-    final finder = find.byType(CustomPaint).last;
-    final box = tester.getRect(finder);
-    // Mitte der Zeichnung liegt auf irgendeinem Teil.
-    await tester.tapAt(box.center);
+    await tester.tapAt(doorPoint(tester));
     await tester.pump();
-    expect(find.textContaining(' · '), findsWidgets);
-    await tester.tapAt(box.topLeft + const Offset(3, 3));
+    expect(find.text('5 Tür · 2× 796 × 796 × 18 mm'), findsOneWidget);
+    final painter = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is DrawingPainter);
+    await tester.tapAt(tester.getTopLeft(painter) + const Offset(3, 3));
     await tester.pump();
     expect(find.textContaining('mm'), findsNothing);
+  });
+
+  testWidgets('Teile ausblenden: Chip aus → nicht gezeichnet, Lage bleibt',
+      (tester) async {
+    final c = await load(tester, 'sideboard');
+    await pumpResult(tester, c);
+    final chip = find.widgetWithText(FilterChip, '5 Tür');
+    expect(chip, findsOneWidget);
+    expect(find.widgetWithText(FilterChip, '1 Seitenwand'), findsOneWidget);
+    expect(tester.widget<FilterChip>(chip).selected, isTrue);
+    final p = doorPoint(tester);
+    final before = geometry(tester);
+    final local = p - tester.getTopLeft(find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is DrawingPainter));
+    expect(before.hit(local), 5);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(chip).selected, isFalse);
+    final after = geometry(tester);
+    expect(after.ordered.where((b) => b.partNumber == 5), isEmpty);
+    expect(after.hit(local), isNot(5));
+    expect(after.fit.scale, before.fit.scale);
+    expect(after.fit.origin, before.fit.origin);
+    await tester.tapAt(p);
+    await tester.pump();
+    expect(find.textContaining('5 Tür ·'), findsNothing);
+
+    // Auswahl über die Stückliste blendet wieder ein.
+    await tester.tap(find.text('Bauteile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tür'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(chip).selected, isTrue);
+    expect(geometry(tester).ordered.where((b) => b.partNumber == 5), hasLength(2));
+    expect(find.text('5 Tür · 2× 796 × 796 × 18 mm'), findsOneWidget);
+  });
+
+  testWidgets('Auswahl verfällt, wenn die Nummer ein anderes Teil meint',
+      (tester) async {
+    final c = await load(tester, 'sideboard');
+    await pumpResult(tester, c);
+    await tester.tap(find.text('Bauteile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rückwand'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('4 Rückwand ·'), findsOneWidget);
+    c.onText('n', '0'); // Fachboden entfällt, 4 wäre jetzt die Tür
+    await tester.pumpAndSettle();
+    expect(find.textContaining(' · '), findsNothing);
+    c.onText('n', '1');
+    await tester.pumpAndSettle();
+    expect(find.textContaining(' · '), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('Keine Bauteile', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DrawingView(
+          assembly: const AssemblyResult([], [], []),
+          selected: null,
+          onSelect: (_) {},
+        ),
+      ),
+    ));
+    expect(find.text('Keine Bauteile.'), findsOneWidget);
+    expect(find.textContaining('Positionen'), findsNothing);
+  });
+
+  testWidgets('Zu viele Teile: Hinweis statt Zeichnung', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DrawingView(
+          assembly: const AssemblyResult(
+              [], [], [Assembly.tooManyBoxesWarning]),
+          selected: null,
+          onSelect: (_) {},
+        ),
+      ),
+    ));
+    expect(find.text('Zu viele Teile für die Zeichnung (über 500).'),
+        findsOneWidget);
   });
 
   test('Hit-Test trifft den vordersten Quader', () {
