@@ -28,6 +28,14 @@ und Stärke wählbar.
 - Korpusmöbel: Fachböden und Türen (0, 1 oder 2).
 - Projekte lokal anlegen, umbenennen, bearbeiten, löschen.
 - Ergebnis gut lesbar in der Werkstatt: große Schrift, Maße in mm.
+- **Erweiterbar ohne Programmieren:** Neue Projekttypen werden als
+  Textdefinition (JSON) beschrieben und in die App eingefügt. Die drei
+  eingebauten Typen sind im selben Format geschrieben.
+- **KI-Hilfe ohne KI-Anbindung:** Die App erzeugt einen fertigen Prompt. Der
+  Nutzer fügt ihn bei einer beliebigen KI (ChatGPT, Claude …) ein, beschreibt
+  sein Werkstück und kopiert die Antwort zurück in die App. Die App prüft die
+  Definition, bevor sie gespeichert wird.
+- Projekttypen als Datei exportieren und importieren (teilen, sichern).
 
 ## Nicht-Ziele (Version 1)
 
@@ -36,7 +44,11 @@ und Stärke wählbar.
 - Zuschnittoptimierung (wie man die Teile aus einer Platte schneidet).
 - Preise, Einkaufsliste mit Shop-Anbindung.
 - Cloud-Sync, Konten, iOS.
-- Frei definierbare Projekttypen durch den Nutzer (Variante A).
+- Projekte, bei denen der Nutzer Teile einzeln von Hand eingibt (Variante A).
+- **Jede direkte KI-Anbindung**: keine API, kein Netzwerkzugriff, keine API-Schlüssel.
+- Ausführbarer Code in Definitionen (Skripte). Formeln sind reine Rechenausdrücke.
+- Ein Editor für Definitionen in der App. Bearbeitet wird der Text, zum Beispiel
+  über die KI.
 - Mehrsprachigkeit: nur Deutsch.
 
 ## Anti-Ziele (wäre ein Fehlschlag, auch wenn es technisch läuft)
@@ -46,6 +58,8 @@ und Stärke wählbar.
   abgesichert.
 - Die App braucht Internet oder verlangt ein Konto.
 - Die Eingabe ist so umständlich, dass Zettel und Taschenrechner schneller sind.
+- Eine fehlerhafte KI-Definition wird ohne Warnung gespeichert und liefert
+  unbemerkt falsche Maße.
 
 ## Vorgaben
 
@@ -61,6 +75,14 @@ und Stärke wählbar.
 | B: Flutter | Plattformübergreifend, hier aber nur Zusatzaufwand ohne Gewinn. |
 | C: Offline-Web-App (PWA) | Fühlt sich nicht wie eine App an, lokale Speicherung weniger zuverlässig. |
 
+Für die Erweiterbarkeit:
+
+| Ansatz | Bewertung |
+|---|---|
+| **A: Alle Projekttypen als Definition (JSON) mit eigenem, sicherem Formelrechner** | **Gewählt.** Nur ein Rechenweg. Die eingebauten Typen beweisen, dass das Format ausreicht. |
+| B: Eingebaute Typen in Kotlin, nur neue als JSON | Zwei Systeme, das Format hinkt hinterher. |
+| C: Definitionen als Skript (JS/Lua) | Fremden Code ausführen ist riskant, schwer prüfbar und für Maßberechnungen unnötig. |
+
 Grundsatzentscheidung des Nutzers: **Variante B.** Projekte entstehen aus
 Projekttyp und Parametern und werden berechnet, nicht von Hand Teil für Teil
 eingegeben.
@@ -69,26 +91,192 @@ eingegeben.
 
 Zwei Gradle-Module:
 
-- **`core`**: reines Kotlin/JVM, ohne Android-Abhängigkeit. Enthält das Modell
-  (Projekttyp, Parameter, Bauteil, Werkzeug, Verbrauchsmaterial) und die
-  Rechenregeln. Vollständig mit JUnit getestet. Hier entsteht der eigentliche Wert.
-- **`app`**: Android, Jetpack Compose (Material 3), Room, ViewModels.
+- **`core`**: reines Kotlin/JVM, ohne Android-Abhängigkeit, vollständig mit JUnit
+  getestet. Enthält:
+  - **Formelrechner**: Parser und Auswerter für die Formelsprache (siehe unten).
+  - **Definitions-Lader**: JSON → geprüftes Modell, mit verständlichen
+    Fehlermeldungen samt Pfad (z. B. `parts[2].length: unbekannte Variable "Hoehe"`).
+  - **Validator**: Prüfungen beim Import (siehe unten).
+  - **Rechenmaschine**: `calculate(definition, parameterwerte) ->
+    Result(parts, tools, consumables, warnings)`.
+  - **Kataloge**: Materialien, Werkzeuge, Verbindungsarten mit Größentabellen.
+    Definitionen verweisen per ID darauf.
+  - **Eingebaute Definitionen** als JSON-Ressourcen
+    (`core/src/main/resources/projecttypes/sideboard.json` usw.).
+  - **Prompt-Generator**: baut den KI-Prompt aus Formatbeschreibung, Katalog-IDs
+    und einer eingebauten Definition als Beispiel. So passt der Prompt immer zum
+    aktuellen Format.
+- **`app`**: Android, Jetpack Compose (Material 3), Room, ViewModels,
+  Zwischenablage, Teilen/Datei-Import über das Android-System (Storage Access
+  Framework).
 
-Der Kern ist eine reine Funktion:
+Gespeichert wird in Room:
 
+- **Projekt**: Name, Typ-ID, Parameterwerte als JSON, Erstell- und Änderungsdatum.
+  Stückliste, Werkzeug und Material werden bei jeder Anzeige neu berechnet.
+- **Eigener Projekttyp**: ID, JSON-Text, Importdatum. Eingebaute Typen liegen
+  nicht in der Datenbank.
+
+Eine neue Version eines eigenen Typs (gleiche ID, höhere `version`) ersetzt die
+alte. Bestehende Projekte werden dann mit der neuen Definition gerechnet.
+Parameter, die es nicht mehr gibt, fallen weg, neue bekommen ihren Standardwert.
+Ein eigener Typ, zu dem noch Projekte existieren, kann erst gelöscht werden, wenn
+der Nutzer bestätigt, dass diese Projekte mitgelöscht werden. Eine ID, die schon
+ein eingebauter Typ trägt, wird beim Import abgelehnt.
+
+## Projekttyp-Format
+
+Ein Projekttyp ist ein JSON-Dokument:
+
+```json
+{
+  "format": 1,
+  "id": "nachtschrank",
+  "name": "Nachtschrank",
+  "version": 1,
+  "description": "Korpus mit Fachböden und Tür",
+  "parameters": [
+    { "key": "B", "label": "Breite", "type": "length", "default": 450, "min": 200, "max": 1200 },
+    { "key": "n", "label": "Fachböden", "type": "int", "default": 1, "min": 0, "max": 6 },
+    { "key": "tueren", "label": "Türen", "type": "choice", "default": 1, "options": [0, 1, 2] },
+    { "key": "s", "label": "Material", "type": "material", "kind": "platte", "default": "multiplex-18" }
+  ],
+  "joinTypes": ["schrauben", "taschenloch", "duebel"],
+  "derived": { "innenB": "B - 2*s" },
+  "parts": [
+    { "name": "Seitenwand", "count": "2", "length": "H - sockel", "width": "T", "thickness": "s" },
+    { "name": "Tür", "when": "tueren == 1", "count": "1", "length": "H - sockel - 4", "width": "B - 4", "thickness": "s" }
+  ],
+  "joints": [
+    { "name": "Boden/Deckel an Seitenwand", "count": "4", "length": "T", "join": "chosen", "stock": "platte", "thickness": "s" }
+  ],
+  "consumables": [
+    { "name": "Topfband mit Montageplatte", "count": "tueren * if(H - sockel - 4 <= 900, 2, 3)", "unit": "Stk" }
+  ],
+  "tools": [
+    { "id": "forstner-35", "when": "tueren > 0" }
+  ],
+  "warnings": [
+    { "when": "innenB <= 0", "text": "Breite zu klein für die Materialstärke" }
+  ],
+  "example": {
+    "inputs": { "B": 450, "n": 1, "tueren": 1, "s": "multiplex-18" },
+    "expectedParts": [ { "name": "Seitenwand", "count": 2, "length": 550, "width": 400, "thickness": 18 } ]
+  }
+}
 ```
-calculate(projectType, parameters) -> Result(parts, tools, consumables, warnings)
-```
 
-**Gespeichert werden nur der Projekttyp und die Parameter** (Name, Typ,
-Parameter als JSON, Erstell- und Änderungsdatum). Stückliste und Werkzeug werden
-bei jeder Anzeige neu berechnet. Wird eine Formel verbessert, profitieren so
-auch bestehende Projekte davon.
+Das Beispiel ist gekürzt. Die vollständigen Regeln sind die aus dem Abschnitt
+„Rechenregeln“.
 
-Jeder Projekttyp ist eine eigene Klasse mit gemeinsamer Schnittstelle:
-Parameterbeschreibung (Name, Einheit, Standardwert, Min/Max) plus
-Berechnung. Die Eingabemaske wird aus der Parameterbeschreibung erzeugt, sodass
-ein neuer Projekttyp keine neue Oberfläche braucht.
+**Parametertypen:**
+- `length`: Ganzzahl in mm, mit min und max.
+- `int`: Ganzzahl, mit min und max.
+- `bool`: in Formeln 1 oder 0.
+- `choice`: Liste von Zahlen.
+- `material`: ID aus dem Materialkatalog, `kind` ist `platte`, `rueckwand` oder
+  `kantholz`. In Formeln steht der Schlüssel für die Stärke in mm, bei Kantholz
+  für die Kantenlänge des quadratischen Querschnitts.
+
+**Felder:**
+- `derived`: benannte Zwischenwerte, die sich gegenseitig verwenden dürfen (ohne Zyklen).
+- `when`: optional bei Teilen, Verbindungsstellen, Verbrauchsmaterial, Werkzeugen
+  und Warnungen. Ist das Ergebnis 0, entfällt der Eintrag.
+- `joints[].join`:
+  - `"chosen"`: Es gilt die vom Nutzer gewählte Verbindungsart. Größe und Anzahl
+    der Verbindungsmittel kommen aus dem Verbindungskatalog (Tabelle nach `stock`
+    und `thickness`) und der Regel max(2, Länge / 150 + 1).
+  - Alternativ ein festes Verbindungsmittel:
+    `{ "consumable": "Schraube 3 × 16", "spacing": 150 }` oder
+    `{ "consumable": "...", "perJoint": 2 }`.
+- `joinTypes`: welche Verbindungsarten der Typ anbietet (Auswahl beim Projekt).
+  Die Werkzeuge der gewählten Verbindungsart kommen automatisch dazu.
+- `tools[]`:
+  - `id` aus dem Werkzeugkatalog,
+  - oder `name` als freier Text. Freie Werkzeuge werden in der Ergebnisliste als
+    „nicht im Katalog“ markiert.
+
+**Formelsprache** (Ausdrücke als Strings):
+- Zahlen, Parameter- und `derived`-Schlüssel
+- `+ - * /` und Klammern
+- `== != < <= > >=`, `and`, `or`, `not`
+- `min(a,b)`, `max(a,b)`, `floor(x)`, `ceil(x)`, `round(x)`, `if(Bedingung, a, b)`
+
+Es gibt keine Schleifen, keine Zuweisungen und keine Zugriffe nach außen.
+Gerechnet wird mit Gleitkommazahlen. Maße und Anzahlen werden am Ende abgerundet
+(Anzahlen von Verbindungsmitteln aufgerundet, wo die Regel es sagt). Teilen durch
+0 ist ein Fehler.
+
+### Präzisierungen zum Format
+
+- **Gewählte Verbindungsart in Formeln:** Es gibt die Variablen `join_schrauben`,
+  `join_taschenloch` und `join_duebel`. Die gewählte ist 1, die anderen 0. So geht
+  z. B. die Warnung `{"when": "join_duebel and s < 12", ...}`.
+- **Material pro Teil:** `parts[].material` ist entweder der Schlüssel eines
+  Material-Parameters (z. B. `"s"`) oder eine feste Katalog-ID (z. B.
+  `"multiplex-18"` für die Ablage der Werkbank). Die Stärke ergibt sich daraus,
+  `thickness` entfällt dann. Bei Kantholz ergeben sich Breite und Stärke aus dem
+  Querschnitt. Die Stückliste zeigt eine Spalte **Material**. Eine frei eingegebene
+  Stärke erscheint als „Platte 17 mm (eigene Stärke)“.
+- **Hinweise:** Neues Feld `notes: [{ "text": "...", "when": "..." }]` auf oberster
+  Ebene und `parts[].note` für einzelne Teile. Hinweise sind reine Information und
+  müssen nicht bestätigt werden. Beispiele: „Gesamttiefe = T + Rückwand“, „Ablage an
+  den Beinen ausklinken“. Der Hinweis „Zuschnitt im Baumarkt möglich“ zur Säge kommt
+  aus dem Werkzeugkatalog.
+- **Eine Zählregel für alle Verbindungsstellen:**
+  **Anzahl je Stelle = max(min, floor(Länge / spacing) + 1)**.
+  - Bei festen Verbindungen stehen `spacing` und `min` in der Definition, `min` ist
+    standardmäßig 2. `perJoint` ersetzt die Regel durch eine feste Zahl.
+  - Rückwand: eine Stelle mit Länge 2·(H − Sockel) + 2·B, spacing 150.
+  - Ablage der Werkbank: 4 Stellen (je Zarge), spacing 300.
+- **Verbindungskatalog nach Verbindungsart und `stock`:** Jeder Eintrag enthält
+  die Größentabelle nach Stärke, die Zählregel (Platte: spacing 150, min 2;
+  Kantholz: perJoint 2) und die Werkzeuge. Beim Kantholz wird also mit 4 mm
+  vorgebohrt, ohne Senker. Liegt die Stärke außerhalb der Tabelle, erscheint das
+  Verbindungsmittel als „Schraube passend zu 35 mm wählen“ und dazu eine Warnung.
+  Die Rechnung bricht nicht ab. Die Probe-Rechnung beim Import zeigt dieselbe Warnung.
+
+## Import und KI-Prompt
+
+**Ablauf in der App:** „Neuer Projekttyp“ → **Prompt kopieren** → (der Nutzer
+geht zur KI seiner Wahl) → Antwort kopieren → **Einfügen** → Prüfung → Vorschau → Speichern.
+
+**Der Prompt** (in der App erzeugt, auf Deutsch) enthält:
+1. die Aufgabe: Aus der Beschreibung des Nutzers einen Projekttyp in diesem
+   Format erstellen,
+2. die vollständige Formatbeschreibung und die Formelsprache,
+3. alle gültigen IDs aus den Katalogen (Materialien, Werkzeuge, Verbindungsarten),
+4. die eingebaute Nachtschrank-Definition als vollständiges Beispiel,
+5. die Regeln: Maße in mm, nur Außenmaße als Parameter, Materialstärke beachten,
+   **`example` mit von Hand nachgerechneten Werten ist Pflicht**, Antwort nur als
+   ein JSON-Codeblock,
+6. einen Platzhalter am Ende: „Mein Werkstück: …“.
+
+**Einfügen:** Die App nimmt den Text aus der Zwischenablage oder einem
+Textfeld, entfernt Markdown-Codezäune und Text um das JSON herum und lädt es.
+
+**Prüfungen (Validator)**, in dieser Reihenfolge:
+1. JSON gültig, Pflichtfelder vorhanden, `format` unterstützt.
+2. Alle Formeln lassen sich parsen und verwenden nur bekannte Schlüssel. `derived`
+   hat keine Zyklen. Katalog-IDs existieren.
+3. Probe-Rechnung mit den Standardwerten und mit allen Kombinationen aus min und
+   max der Längenparameter: Kein Teilmaß darf ≤ 0 sein (außer eine Warnung greift),
+   keine Division durch 0.
+4. **Beispiel-Abgleich:** Mit `example.inputs` rechnen und mit `expectedParts`
+   vergleichen. Abweichungen werden Teil für Teil angezeigt.
+
+Fehler aus Schritt 1 bis 3 verhindern das Speichern. Die Meldungen sind so
+formuliert, dass der Nutzer sie der KI zurückgeben kann. Dafür gibt es einen
+Knopf „Fehler für KI kopieren“. Eine Abweichung in Schritt 4 erlaubt das Speichern
+nur nach ausdrücklicher Bestätigung. Ein fehlendes `example` ist eine Warnung, die
+ebenfalls bestätigt werden muss.
+
+**Vorschau:** Vor dem Speichern sieht der Nutzer die berechnete Stückliste mit
+den Standardwerten. Eigene Typen tragen in der App das Kennzeichen „Eigener Typ“.
+
+**Export/Import als Datei:** Jeder Typ (auch ein eingebauter, als Vorlage) kann
+als `<id>.woodtype.json` geteilt oder gespeichert werden. Beim Datei-Import laufen
+dieselben Prüfungen.
 
 ## Bildschirme
 
@@ -97,6 +285,10 @@ ein neuer Projekttyp keine neue Oberfläche braucht.
 3. **Parameter**: Eingabefelder mit Standardwerten, Auswahl von Material und
    Verbindungsart. Die Ergebnis-Zusammenfassung aktualisiert sich live.
 4. **Ergebnis** mit drei Tabs: **Bauteile**, **Werkzeug**, **Material**.
+5. **Projekttypen verwalten**: Liste aller Typen (eingebaut und eigene).
+   Aktionen: neuer Typ per KI-Prompt, Einfügen, Datei-Import, Export, eigenen Typ löschen.
+6. **Import-Prüfung**: Fehler und Warnungen, Beispiel-Abgleich, Vorschau,
+   Speichern.
 
 ```
 ┌ Sideboard Wohnzimmer ─────────┐
@@ -110,6 +302,10 @@ ein neuer Projekttyp keine neue Oberfläche braucht.
 ```
 
 ## Rechenregeln
+
+Diese Regeln werden als eingebaute Definitionen im Projekttyp-Format
+geschrieben. Die Maschine selbst kennt keine Möbel. Jede eingebaute Definition
+bekommt Unit-Tests mit von Hand nachgerechneten Beispielen.
 
 Bezeichnungen: B = Breite, H = Höhe, T = Tiefe (Außenmaße), s = Plattenstärke.
 
@@ -185,7 +381,7 @@ Verbindungsarten er anbietet.
 
 **Anzahl pro Stelle = max(2, Länge / 150 + 1)** (ganzzahlig), Abstand ca. 150 mm.
 
-Die Größe der Verbindungsmittel kommt aus einer **Nachschlagetabelle** im `core`
+Die Größe der Verbindungsmittel kommt aus dem **Verbindungskatalog** im `core`
 abhängig von Verbindungsart und Stärke s, nicht aus einer freien Formel. Damit
 erscheinen nur Größen, die man auch kaufen kann.
 
@@ -216,7 +412,7 @@ Leim wird als Position „Holzleim (1 Flasche)“ geführt, ohne Mengenberechnun
 - **Fachböden:** Bodenträger, keine Verbindungsmittel.
 - **Türen:** Topfbänder (siehe oben), je Topfband 4 Schrauben 3,5 × 16, plus 1 Griff je Tür.
 
-**Werkbank (Kantholz):** Taschenlöcher werden **nicht** angeboten, weil normale
+**Werkbank (Kantholz, `stock: kantholz`):** Taschenlöcher werden **nicht** angeboten (`joinTypes` ohne `taschenloch`), weil normale
 Lehren nicht für 70er-Kantholz gemacht sind. Angeboten werden:
 
 | Verbindungsart | je Zargenende (Stelle an einem Bein) | Werkzeug zusätzlich |
