@@ -11,6 +11,8 @@ export 'src/def/static_checks.dart';
 export 'src/calc/calc_result.dart';
 export 'src/calc/assembly.dart';
 export 'src/calc/calculator.dart';
+export 'src/calc/contacts.dart';
+export 'src/calc/drilling.dart' hide DrillingBuilder, DrillSpec;
 export 'src/calc/param_values.dart';
 export 'src/validate/validator.dart';
 export 'src/builtin/builtin_types.dart';
