@@ -1,7 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:woodplanner_core/woodplanner_core.dart';
 
 import 'iso_projection.dart';
+
+/// Markierung eines Verbindungsmittels in Pixelkoordinaten.
+final class FastenerMarker {
+  final FastenerKind kind;
+  final int partNumber;
+  final Offset pos;
+  const FastenerMarker(this.kind, this.partNumber, this.pos);
+}
 
 /// Vorberechnete Geometrie: Quader in Zeichenreihenfolge mit Silhouette.
 /// Painter und Hit-Test benutzen dieselbe Instanz.
@@ -9,20 +19,36 @@ final class DrawingGeometry {
   final List<PartBox> ordered;
   final IsoFit fit;
   final List<Path> silhouettes;
+  final List<FastenerMarker> markers;
 
-  DrawingGeometry._(this.ordered, this.fit, this.silhouettes);
+  DrawingGeometry._(this.ordered, this.fit, this.silhouettes, this.markers);
 
   /// Maßstab und Lage kommen aus allen Quadern; Teile in [hidden]
   /// (Teilnummern) werden weder gezeichnet noch getroffen.
   factory DrawingGeometry.build(List<PartBox> exploded, Size size,
-      {Set<int> hidden = const {}}) {
+      {Set<int> hidden = const {},
+      List<PartBox>? base,
+      List<Fastener> fasteners = const []}) {
     final fit = IsoFit.compute(isoBounds(exploded), size);
     final ordered = paintOrder([
       for (final b in exploded)
         if (!hidden.contains(b.partNumber)) b,
     ]);
+    // Markierungen: Teil auf der unverschobenen Lage bestimmen, dann um
+    // denselben Versatz verschieben wie das Teil.
+    final markers = <FastenerMarker>[];
+    if (base != null && base.length == exploded.length) {
+      for (final f in fasteners) {
+        final owner = fastenerOwner(base, f);
+        if (owner == null || hidden.contains(owner.partNumber)) continue;
+        final e = exploded[base.indexOf(owner)];
+        final pt = isoProject(f.x + e.x - owner.x, f.y + e.y - owner.y,
+            f.z + e.z - owner.z);
+        markers.add(FastenerMarker(f.kind, owner.partNumber, fit.apply(pt)));
+      }
+    }
     return DrawingGeometry._(
-        ordered, fit, [for (final b in ordered) boxSilhouette(b, fit)]);
+        ordered, fit, [for (final b in ordered) boxSilhouette(b, fit)], markers);
   }
 
   /// Teilnummer des vordersten Quaders unter [p], sonst null.
@@ -99,6 +125,28 @@ class DrawingPainter extends CustomPainter {
       )..layout();
       tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
       tp.dispose();
+    }
+
+    final fill = Paint()..color = scheme.error.withValues(alpha: 0.8);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = scheme.error.withValues(alpha: 0.8);
+    for (final m in geometry.markers) {
+      switch (m.kind) {
+        case FastenerKind.schraube:
+        case FastenerKind.duebel:
+          canvas.drawCircle(m.pos, 3, fill);
+        case FastenerKind.taschenloch:
+          canvas.drawRect(
+              Rect.fromCenter(center: m.pos, width: 6, height: 4), fill);
+        case FastenerKind.topfband:
+          final d = math.max(35 * fit.scale, 6.0);
+          canvas.drawCircle(m.pos, d / 2, stroke);
+        case FastenerKind.montageplatte:
+          canvas.drawRect(
+              Rect.fromCenter(center: m.pos, width: 8, height: 5), fill);
+      }
     }
   }
 

@@ -177,8 +177,10 @@ class _Form extends StatelessWidget {
             SegmentedButton<int>(
               showSelectedIcon: false,
               segments: [
-                for (final o in p.options)
-                  ButtonSegment(value: o, label: Text('$o')),
+                for (var i = 0; i < p.options.length; i++)
+                  ButtonSegment(
+                      value: p.options[i],
+                      label: Text(p.labels?[i] ?? '${p.options[i]}')),
               ],
               selected: {if (v is NumValue) v.value},
               onSelectionChanged: (s) => c.onNumber(p.key, s.first),

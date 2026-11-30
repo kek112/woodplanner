@@ -49,6 +49,20 @@ const nachtschrankJson = r'''{
       ]
     },
     {
+      "key": "anschlag",
+      "label": "Türanschlag (bei 1 Tür)",
+      "type": "choice",
+      "default": 0,
+      "options": [
+        0,
+        1
+      ],
+      "labels": [
+        "links",
+        "rechts"
+      ]
+    },
+    {
       "key": "sockel",
       "label": "Sockelhöhe",
       "type": "length",
@@ -148,7 +162,12 @@ const nachtschrankJson = r'''{
         "y": "sockel + 2",
         "z": "T"
       },
-      "orient": "yxz"
+      "orient": "yxz",
+      "hinges": {
+        "count": "topf",
+        "side": "if(tueren == 1, anschlag, i)",
+        "mount": "Seitenwand"
+      }
     },
     {
       "name": "Tür",
@@ -162,7 +181,12 @@ const nachtschrankJson = r'''{
         "y": "sockel + 2",
         "z": "T"
       },
-      "orient": "yxz"
+      "orient": "yxz",
+      "hinges": {
+        "count": "topf",
+        "side": "if(tueren == 1, anschlag, i)",
+        "mount": "Seitenwand"
+      }
     },
     {
       "name": "Sockelblende vorn/hinten",
@@ -196,25 +220,42 @@ const nachtschrankJson = r'''{
   "joints": [
     {
       "name": "Boden/Deckel an Seitenwand",
-      "count": "4",
-      "length": "T",
+      "parts": [
+        "Seitenwand",
+        "Boden/Deckel"
+      ],
       "join": "chosen",
       "stock": "platte",
       "thickness": "s"
     },
     {
       "name": "Sockelecken",
-      "count": "4",
-      "length": "sockel",
+      "parts": [
+        "Sockelblende vorn/hinten",
+        "Sockelblende seitlich"
+      ],
       "join": "chosen",
       "stock": "platte",
       "thickness": "s",
       "when": "sockel > 0"
     },
     {
-      "name": "Rückwand",
-      "count": "1",
-      "length": "2*hk + 2*B",
+      "name": "Rückwand an Seitenwand",
+      "parts": [
+        "Rückwand",
+        "Seitenwand"
+      ],
+      "join": {
+        "consumable": "Schraube 3 × 16",
+        "spacing": 150
+      }
+    },
+    {
+      "name": "Rückwand an Boden/Deckel",
+      "parts": [
+        "Rückwand",
+        "Boden/Deckel"
+      ],
       "join": {
         "consumable": "Schraube 3 × 16",
         "spacing": 150
@@ -222,11 +263,13 @@ const nachtschrankJson = r'''{
     },
     {
       "name": "Sockel an Boden",
-      "count": "1",
-      "length": "1",
+      "parts": [
+        "Sockelblende vorn/hinten",
+        "Boden/Deckel"
+      ],
       "join": {
         "consumable": "Schraube 4 × 30",
-        "perJoint": 8
+        "spacing": 300
       },
       "when": "sockel > 0"
     }

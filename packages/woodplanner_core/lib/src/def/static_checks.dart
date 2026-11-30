@@ -81,6 +81,11 @@ abstract final class StaticChecks {
         varsWith('$b.pos.y', pos.y, 'i');
         varsWith('$b.pos.z', pos.z, 'i');
       }
+      final h = p.hinges;
+      if (h != null) {
+        varsWith('$b.hinges.count', h.count, 'i');
+        varsWith('$b.hinges.side', h.side, 'i');
+      }
     }
     for (var i = 0; i < def.joints.length; i++) {
       final j = def.joints[i];
@@ -130,6 +135,22 @@ abstract final class StaticChecks {
       }
       if (p.thickness == null && kind == null) {
         err('$b.thickness', 'Dicke fehlt (oder Material angeben)');
+      }
+    }
+
+    // Teilnamen in Verbindungen und Scharnieren
+    final partNames = def.parts.map((p) => p.name).toSet();
+    for (var i = 0; i < def.parts.length; i++) {
+      final h = def.parts[i].hinges;
+      if (h != null && !partNames.contains(h.mount)) {
+        err('parts[$i].hinges.mount', 'unbekanntes Teil "${h.mount}"');
+      }
+    }
+    for (var i = 0; i < def.joints.length; i++) {
+      final ps = def.joints[i].parts;
+      if (ps == null) continue;
+      for (var k = 0; k < ps.length; k++) {
+        if (!partNames.contains(ps[k])) err('joints[$i].parts[$k]', 'unbekanntes Teil "${ps[k]}"');
       }
     }
 

@@ -62,7 +62,9 @@ final class ChoiceParam extends ParamDef {
   final String label;
   final int defaultValue;
   final List<int> options;
-  const ChoiceParam(this.key, this.label, this.defaultValue, this.options);
+  final List<String>? labels;
+  const ChoiceParam(this.key, this.label, this.defaultValue, this.options,
+      {this.labels});
 }
 
 final class MaterialParam extends ParamDef {
@@ -88,6 +90,14 @@ final class PosDef {
   const PosDef(this.x, this.y, this.z);
 }
 
+/// Scharniere eines Teils: Anzahl, Seite (Formeln, `i` = Exemplar), Anbauteil.
+final class HingeDef {
+  final Cond count;
+  final Cond side;
+  final String mount;
+  const HingeDef({required this.count, required this.side, required this.mount});
+}
+
 final class PartDef {
   final String name;
   final Cond count;
@@ -98,13 +108,14 @@ final class PartDef {
   final String? note;
   final Cond? whenCond;
   final PosDef? pos;
+  final HingeDef? hinges;
 
   /// Buchstabe k = Achse der k-ten Größe (Länge, Breite, Stärke).
   final String orient;
   final int? step;
   const PartDef(this.name, this.count, this.length, this.width, this.thickness,
       this.material, this.note, this.whenCond,
-      {this.pos, this.orient = 'xzy', this.step});
+      {this.pos, this.orient = 'xzy', this.step, this.hinges});
 }
 
 sealed class JoinMode {
@@ -140,14 +151,19 @@ final class Fixed extends JoinMode {
 
 final class JointDef {
   final String name;
-  final Cond count;
-  final Cond length;
+  /// Nur bei gesetztem [parts] optional.
+  final Cond? count;
+  final Cond? length;
   final JoinMode mode;
   final Stock? stock;
   final Cond? thickness;
   final Cond? whenCond;
+
+  /// Genau zwei Teilnamen, die die Verbindung bilden.
+  final List<String>? parts;
   const JointDef(this.name, this.count, this.length, this.mode, this.stock,
-      this.thickness, this.whenCond);
+      this.thickness, this.whenCond,
+      {this.parts});
 }
 
 final class ConsumableDef {

@@ -167,3 +167,29 @@ Path boxSilhouette(PartBox b, IsoFit fit) {
   final pts = isoHexagon(b).map(fit.apply).toList();
   return Path()..addPolygon(pts, true);
 }
+
+/// Teil-Exemplar, auf dessen Fläche [f] liegt, sonst null. Topfband: die Tür
+/// (Name = joint); Montageplatte: ein anderes Teil als die Tür; sonst das
+/// erste Teil, dessen Oberfläche den Punkt enthält.
+PartBox? fastenerOwner(List<PartBox> boxes, Fastener f) {
+  const eps = 0.01;
+  bool onSurface(PartBox b) {
+    final lo = [b.x, b.y, b.z], size = [b.dx, b.dy, b.dz];
+    final p = [f.x, f.y, f.z];
+    var onFace = false;
+    for (var a = 0; a < 3; a++) {
+      if (p[a] < lo[a] - eps || p[a] > lo[a] + size[a] + eps) return false;
+      if ((p[a] - lo[a]).abs() <= eps || (p[a] - lo[a] - size[a]).abs() <= eps) {
+        onFace = true;
+      }
+    }
+    return onFace;
+  }
+
+  for (final b in boxes) {
+    if (f.kind == FastenerKind.topfband && b.name != f.joint) continue;
+    if (f.kind == FastenerKind.montageplatte && b.name == f.joint) continue;
+    if (onSurface(b)) return b;
+  }
+  return null;
+}

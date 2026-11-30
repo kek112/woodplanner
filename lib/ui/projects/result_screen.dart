@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:woodplanner_core/woodplanner_core.dart' hide Material;
 
 import 'drawing/drawing_view.dart';
+import 'drilling/drill_plan_view.dart';
 import 'params_controller.dart';
 
 /// Ergebnis als eigener Screen (schmale Layouts); aktualisiert sich live.
@@ -18,7 +19,7 @@ class ResultScreen extends StatelessWidget {
   }
 }
 
-/// Tabs Zeichnung, Bauteile, Werkzeug, Material. Auswahl und aktiver Tab
+/// Tabs Zeichnung, Bohrplan, Bauteile, Werkzeug, Material. Auswahl und aktiver Tab
 /// liegen hier, damit Zeichnung und Stückliste synchron bleiben.
 class ResultView extends StatefulWidget {
   final ParamsController controller;
@@ -47,7 +48,7 @@ class _ResultViewState extends State<ResultView>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this)..addListener(_onTab);
+    _tabs = TabController(length: 5, vsync: this)..addListener(_onTab);
   }
 
   void _onTab() {
@@ -109,6 +110,7 @@ class _ResultViewState extends State<ResultView>
           children: [
             TabBar(controller: _tabs, tabs: const [
               Tab(text: 'Zeichnung'),
+              Tab(text: 'Bohrplan'),
               Tab(text: 'Bauteile'),
               Tab(text: 'Werkzeug'),
               Tab(text: 'Material'),
@@ -128,6 +130,7 @@ class _ResultViewState extends State<ResultView>
                     hidden: hidden,
                     onToggleHidden: _toggleHidden,
                   ),
+                  DrillPlanView(result: result, assembly: assembly),
                   _PartsTab(
                     result: result,
                     selected: sel,

@@ -2,7 +2,10 @@ import '../catalog/catalog.dart';
 import '../def/project_type_def.dart';
 import '../def/static_checks.dart';
 import '../expr/expr.dart';
+import 'assembly.dart';
 import 'calc_result.dart';
+import 'contacts.dart';
+import 'drilling.dart';
 import 'param_values.dart';
 
 /// Ergebnis eines Durchlaufs samt Zuordnung Teilzeile -> Quell-PartDef.
@@ -15,7 +18,11 @@ final class CalcRun {
   /// Auswertungsumgebung (Parameter und abgeleitete Werte).
   final Map<String, double> env;
 
-  const CalcRun(this.result, this.partSources, this.env);
+  /// Quader, Verbindungsmittel und Bohrungen desselben Durchlaufs
+  /// (null bei fehlgeschlagener Berechnung).
+  final RunLayout? layout;
+
+  const CalcRun(this.result, this.partSources, this.env, {this.layout});
 }
 
 abstract final class Calculator {
@@ -68,6 +75,9 @@ int? evalFormulaInt(
   return f.toInt();
 }
 
+/// Mehr Quader werden im Durchlauf nicht berechnet (Schutz vor Riesenzahlen).
+const int _maxComputedBoxes = 2000;
+
 const int _intMin = -2147483648;
 const int _intMax = 2147483647;
 
@@ -85,6 +95,10 @@ class _Run {
   final joinTools = <MapEntry<String, ToolLine>>[];
   final notes = <String>[];
   final extrasAdded = <String>{};
+  final unlocated = <String>[];
+  late final BoxLayout boxLayout;
+  late final DrillingBuilder drill;
+  final _unplacedNames = <String>{};
 
   CalcRun run() {
     _buildEnv();
@@ -95,9 +109,12 @@ class _Run {
     for (var i = 0; i < def.parts.length; i++) {
       _part(i, def.parts[i]);
     }
+    _layout();
     for (var i = 0; i < def.joints.length; i++) {
       _joint(i, def.joints[i]);
     }
+    _hinges();
+    drill.checkEdges();
     for (var i = 0; i < def.consumables.length; i++) {
       final c = def.consumables[i];
       if (!_active(c.whenCond, 'consumables[$i].when')) continue;
@@ -134,7 +151,51 @@ class _Run {
         CalcResult(parts, tools.values.toList(), consumables.values.toList(),
             warnings, notes),
         partSources,
-        env);
+        env,
+        layout: RunLayout(boxLayout, drill.fasteners, drill.planHoles,
+            drill.warnings, unlocated,
+            internalHoles: drill.internalHoles));
+  }
+
+  // ---- Lage -----------------------------------------------------------
+
+  void _layout() {
+    var total = 0;
+    for (var n = 0; n < parts.length; n++) {
+      if (def.parts[partSources[n]].pos != null) total += parts[n].count;
+    }
+    if (total > _maxComputedBoxes) {
+      boxLayout = BoxLayout(
+          const [], [for (final p in parts) p.name], const []);
+    } else {
+      boxLayout = computeBoxes(def, parts, partSources, env);
+    }
+    _unplacedNames.addAll(boxLayout.unplaced);
+    drill = DrillingBuilder(boxLayout.boxes, {
+      for (var n = 0; n < parts.length; n++)
+        n + 1: def.parts[partSources[n]].orient,
+    });
+  }
+
+  List<PartBox> _boxesNamed(String name) =>
+      [for (final b in boxLayout.boxes) if (b.name == name) b];
+
+  void _hinges() {
+    for (var n = 0; n < parts.length; n++) {
+      final idx = partSources[n];
+      final h = def.parts[idx].hinges;
+      if (h == null) continue;
+      final mounts = _boxesNamed(h.mount);
+      for (final door in boxLayout.boxes) {
+        if (door.partNumber != n + 1) continue;
+        final e = {...env, 'i': door.instance.toDouble()};
+        final b = 'parts[$idx].hinges';
+        final count = evalFormulaInt(h.count, '$b.count', e, warnings);
+        final side = evalFormulaInt(h.side, '$b.side', e, warnings);
+        if (count == null || side == null) continue;
+        drill.hinges(door, count, side, h.mount, mounts);
+      }
+    }
   }
 
   MapEntry<String, ToolLine> _toolEntry(String id) =>
@@ -279,9 +340,18 @@ class _Run {
   void _joint(int i, JointDef j) {
     final b = 'joints[$i]';
     if (!_active(j.whenCond, '$b.when')) return;
-    final places = _evalInt(j.count, '$b.count');
+    final names = j.parts;
+    if (names != null) {
+      if (_locatedJoint(b, j, names)) return;
+    } else {
+      _addUnlocated(j.name);
+    }
+    final jc = j.count;
+    final jl = j.length;
+    if (jc == null || jl == null) return;
+    final places = _evalInt(jc, '$b.count');
     if (places == null) return;
-    final length = _evalInt(j.length, '$b.length');
+    final length = _evalInt(jl, '$b.length');
     if (length == null) return;
     if (places <= 0) return;
     final mode = j.mode;
@@ -290,11 +360,112 @@ class _Run {
         final n = places * _perPlace(length, mode.spacing, mode.min, mode.perJoint);
         _addConsumable(mode.consumable, n, 'Stk');
       case Chosen():
-        _chosen(b, j, places, length);
+        _chosen(b, j, (spacing, min, perJoint) =>
+            places * _perPlace(length, spacing, min, perJoint));
     }
   }
 
-  void _chosen(String b, JointDef j, int places, int length) {
+  void _addUnlocated(String name) {
+    if (!unlocated.contains(name)) unlocated.add(name);
+  }
+
+  /// Verbindung mit `parts`. Liefert false, wenn auf count/length
+  /// zurückgefallen werden soll.
+  bool _locatedJoint(String b, JointDef j, List<String> names) {
+    final active = {for (final p in parts) p.name};
+    if (!active.contains(names[0]) || !active.contains(names[1])) return true;
+    if (_unplacedNames.contains(names[0]) || _unplacedNames.contains(names[1])) {
+      _addUnlocated(j.name);
+      if (j.count != null && j.length != null) return false;
+      final w = 'Verbindung ${j.name}: Lage unbekannt (Teil ohne Position)';
+      warnings.add(w);
+      drill.warn(w);
+      return true;
+    }
+    final contacts =
+        findContacts(_boxesNamed(names[0]), _boxesNamed(names[1]));
+    if (contacts.isEmpty) {
+      drill.warn(
+          'Verbindung ${j.name}: ${names[0]} und ${names[1]} berühren sich nicht');
+      return true;
+    }
+    int total(int Function(int length) nFor) {
+      var n = 0;
+      for (final c in contacts) {
+        n += nFor(c.length.round());
+      }
+      return n;
+    }
+
+    final mode = j.mode;
+    switch (mode) {
+      case Fixed():
+        int nFor(int len) =>
+            _perPlace(len, mode.spacing, mode.min, mode.perJoint);
+        _addConsumable(mode.consumable, total(nFor), 'Stk');
+        final d = _sizeD(mode.consumable);
+        drill.joint(
+            j.name,
+            contacts,
+            nFor,
+            DrillSpec(FastenerKind.schraube,
+                d == null ? null : (d - 1 < 2 ? 2.0 : d - 1),
+                screwDiameter: d, screwLength: _sizeL(mode.consumable)));
+      case Chosen():
+        _chosen(b, j, (spacing, min, perJoint) {
+          return total((len) => _perPlace(len, spacing, min, perJoint));
+        }, onSpec: (spec, row) {
+          int nFor(int len) =>
+              _perPlace(len, spec.spacing, spec.min, spec.perJoint);
+          drill.joint(j.name, contacts, nFor, _drillSpec(spec, row));
+        });
+    }
+    return true;
+  }
+
+  /// Durchmesser d aus „… d × L“ (Komma als Dezimaltrennzeichen erlaubt).
+  static double? _sizeD(String consumable) {
+    final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*×\s*\d+').firstMatch(consumable);
+    if (m == null) return null;
+    return double.tryParse(m.group(1)!.replaceAll(',', '.'));
+  }
+
+  /// Länge L aus „… d × L“.
+  static int? _sizeL(String consumable) {
+    final m = RegExp(r'\d+(?:[.,]\d+)?\s*×\s*(\d+)').firstMatch(consumable);
+    return m == null ? null : int.parse(m.group(1)!);
+  }
+
+  static DrillSpec _drillSpec(JoinSpec spec, SizeRow? row) {
+    switch (spec.joinType) {
+      case 'duebel':
+        final m = row == null
+            ? null
+            : RegExp(r'(\d+)\s*×\s*(\d+)').firstMatch(row.consumable);
+        return DrillSpec(FastenerKind.duebel,
+            m == null ? null : double.parse(m.group(1)!),
+            dowelLength: m == null ? null : int.parse(m.group(2)!));
+      case 'taschenloch':
+        return const DrillSpec(FastenerKind.taschenloch, 0);
+      default:
+        double? d;
+        for (final id in spec.toolIds) {
+          final m = RegExp(r'^bohrer-(\d+)$').firstMatch(id);
+          if (m != null) {
+            d = double.parse(m.group(1)!);
+            break;
+          }
+        }
+        return DrillSpec(FastenerKind.schraube, d,
+            countersink: spec.stock == Stock.platte,
+            screwDiameter: row == null ? null : _sizeD(row.consumable),
+            screwLength: row == null ? null : _sizeL(row.consumable));
+    }
+  }
+
+  void _chosen(String b, JointDef j,
+      int Function(int? spacing, int min, int? perJoint) count,
+      {void Function(JoinSpec spec, SizeRow? row)? onSpec}) {
     final stock = j.stock;
     if (stock == null) return;
     final thicknessCond = j.thickness;
@@ -314,7 +485,7 @@ class _Run {
         break;
       }
     }
-    final n = places * _perPlace(length, spec.spacing, spec.min, spec.perJoint);
+    final n = count(spec.spacing, spec.min, spec.perJoint);
     String? dowel;
     if (row != null) {
       _addConsumable(row.consumable, n, 'Stk');
@@ -350,6 +521,7 @@ class _Run {
     for (final e in spec.extras) {
       if (extrasAdded.add(e)) _addConsumable(e, 1, 'Stk');
     }
+    onSpec?.call(spec, row);
   }
 
   void _addConsumable(String name, int count, String unit) {

@@ -1,5 +1,7 @@
 import '../def/project_type_def.dart';
+import 'calc_result.dart';
 import 'calculator.dart';
+import 'drilling.dart';
 import 'param_values.dart';
 
 /// Quader eines Teils im Zusammenbau (mm).
@@ -39,7 +41,93 @@ final class AssemblyResult {
   /// Teilnamen ohne Quader, in Stücklisten-Reihenfolge.
   final List<String> unplaced;
   final List<String> warnings;
-  const AssemblyResult(this.boxes, this.unplaced, this.warnings);
+
+  /// Verbindungsmittel (Schrauben, Dübel, Taschenlöcher, Topfbänder,
+  /// Montageplatten) als Weltpunkte.
+  final List<Fastener> fasteners;
+
+  /// Bohrungen und Markierungen pro Teil-Exemplar.
+  final List<Hole> holes;
+
+  /// Verbindungen ohne Lage (ohne `parts` oder mit Teil ohne Position).
+  final List<String> unlocated;
+
+  /// Interne Bohrungen (Schraubenweg im zweiten Teil, [Hole.internal]); nicht
+  /// im Bohrplan, nur für Prüfungen.
+  final List<Hole> internalHoles;
+  const AssemblyResult(this.boxes, this.unplaced, this.warnings,
+      {this.fasteners = const [],
+      this.holes = const [],
+      this.unlocated = const [],
+      this.internalHoles = const []});
+}
+
+/// Quader eines Durchlaufs (ohne Obergrenze), siehe [computeBoxes].
+final class BoxLayout {
+  final List<PartBox> boxes;
+
+  /// Teilnamen ohne Quader (ohne `pos` oder mit Formelfehler), Stücklisten-Reihenfolge.
+  final List<String> unplaced;
+  final List<String> warnings;
+  const BoxLayout(this.boxes, this.unplaced, this.warnings);
+}
+
+/// Lage-Ergebnis eines Durchlaufs: Quader plus Verbindungsmittel/Bohrungen.
+final class RunLayout {
+  final BoxLayout boxes;
+  final List<Fastener> fasteners;
+  final List<Hole> holes;
+
+  /// Warnungen zu Lage und Bohrungen (berühren sich nicht, zu nah am Rand, …).
+  final List<String> warnings;
+  final List<String> unlocated;
+  final List<Hole> internalHoles;
+  const RunLayout(
+      this.boxes, this.fasteners, this.holes, this.warnings, this.unlocated,
+      {this.internalHoles = const []});
+}
+
+/// Berechnet die Quader aller Teilzeilen mit `pos`. Wirft nie.
+BoxLayout computeBoxes(ProjectTypeDef def, List<PartLine> lines,
+    List<int> partSources, Map<String, double> env) {
+  final boxes = <PartBox>[];
+  final unplaced = <String>[];
+  final warnings = <String>[];
+  for (var n = 0; n < lines.length; n++) {
+    final line = lines[n];
+    final idx = partSources[n];
+    final src = def.parts[idx];
+    final pos = src.pos;
+    if (pos == null) {
+      unplaced.add(line.name);
+      continue;
+    }
+    final sizes = [line.lengthMm, line.widthMm, line.thicknessMm];
+    final d = <String, int>{
+      for (var k = 0; k < 3; k++) src.orient[k]: sizes[k],
+    };
+    final lineBoxes = <PartBox>[];
+    var ok = true;
+    for (var inst = 0; inst < line.count && ok; inst++) {
+      final e = {...env, 'i': inst.toDouble()};
+      final b = 'parts[$idx].pos';
+      final x = evalFormulaInt(pos.x, '$b.x', e, warnings);
+      final y = evalFormulaInt(pos.y, '$b.y', e, warnings);
+      final z = evalFormulaInt(pos.z, '$b.z', e, warnings);
+      if (x == null || y == null || z == null) {
+        ok = false;
+        break;
+      }
+      lineBoxes.add(
+          PartBox(n + 1, line.name, inst, x, y, z, d['x']!, d['y']!, d['z']!));
+    }
+    if (ok) {
+      boxes.addAll(lineBoxes);
+    } else {
+      unplaced.add(line.name);
+    }
+  }
+  return BoxLayout(boxes, unplaced, warnings);
 }
 
 /// Alle Paare (Reihenfolge wie in [boxes]), deren Quader sich echt
@@ -77,9 +165,8 @@ abstract final class Assembly {
   /// Mehr als [maxBoxes] Quader: keine Quader, nur [tooManyBoxesWarning].
   static AssemblyResult layoutFromRun(ProjectTypeDef def, CalcRun run) {
     final lines = run.result.parts;
-    final boxes = <PartBox>[];
-    final unplaced = <String>[];
-    final warnings = <String>[];
+    final rl = run.layout;
+    final unlocated = rl?.unlocated ?? const <String>[];
     var total = 0;
     for (var n = 0; n < lines.length; n++) {
       if (def.parts[run.partSources[n]].pos != null) total += lines[n].count;
@@ -88,44 +175,20 @@ abstract final class Assembly {
       return AssemblyResult(const [], [
         for (var n = 0; n < lines.length; n++)
           if (def.parts[run.partSources[n]].pos == null) lines[n].name,
-      ], const [
-        tooManyBoxesWarning
-      ]);
+      ], [
+        tooManyBoxesWarning,
+        ...?rl?.warnings,
+      ], unlocated: unlocated);
     }
-    for (var n = 0; n < lines.length; n++) {
-      final line = lines[n];
-      final idx = run.partSources[n];
-      final src = def.parts[idx];
-      final pos = src.pos;
-      if (pos == null) {
-        unplaced.add(line.name);
-        continue;
-      }
-      final sizes = [line.lengthMm, line.widthMm, line.thicknessMm];
-      final d = <String, int>{
-        for (var k = 0; k < 3; k++) src.orient[k]: sizes[k],
-      };
-      final lineBoxes = <PartBox>[];
-      var ok = true;
-      for (var inst = 0; inst < line.count && ok; inst++) {
-        final env = {...run.env, 'i': inst.toDouble()};
-        final b = 'parts[$idx].pos';
-        final x = evalFormulaInt(pos.x, '$b.x', env, warnings);
-        final y = evalFormulaInt(pos.y, '$b.y', env, warnings);
-        final z = evalFormulaInt(pos.z, '$b.z', env, warnings);
-        if (x == null || y == null || z == null) {
-          ok = false;
-          break;
-        }
-        lineBoxes.add(PartBox(n + 1, line.name, inst, x, y, z, d['x']!,
-            d['y']!, d['z']!));
-      }
-      if (ok) {
-        boxes.addAll(lineBoxes);
-      } else {
-        unplaced.add(line.name);
-      }
+    if (rl == null) {
+      final b = computeBoxes(def, lines, run.partSources, run.env);
+      return AssemblyResult(b.boxes, b.unplaced, b.warnings);
     }
-    return AssemblyResult(boxes, unplaced, warnings);
+    return AssemblyResult(
+        rl.boxes.boxes, rl.boxes.unplaced, [...rl.boxes.warnings, ...rl.warnings],
+        fasteners: rl.fasteners,
+        holes: rl.holes,
+        unlocated: unlocated,
+        internalHoles: rl.internalHoles);
   }
 }

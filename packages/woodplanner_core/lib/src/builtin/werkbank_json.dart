@@ -39,19 +39,19 @@ const werkbankJson = r'''{
     }
   ],
   "joints": [
-    { "name": "Zarge oben an Bein", "count": "8", "length": "q", "join": "chosen", "stock": "kantholz", "thickness": "q" },
-    { "name": "Zarge unten an Bein", "count": "8", "length": "q", "join": "chosen", "stock": "kantholz", "thickness": "q", "when": "ablage" },
+    { "name": "Längszarge oben an Bein", "parts": ["Bein", "Längszarge oben"], "join": "chosen", "stock": "kantholz", "thickness": "q" },
+    { "name": "Querzarge oben an Bein", "parts": ["Bein", "Querzarge oben"], "join": "chosen", "stock": "kantholz", "thickness": "q" },
+    { "name": "Längszarge unten an Bein", "parts": ["Bein", "Längszarge unten"], "join": "chosen", "stock": "kantholz", "thickness": "q", "when": "ablage" },
+    { "name": "Querzarge unten an Bein", "parts": ["Bein", "Querzarge unten"], "join": "chosen", "stock": "kantholz", "thickness": "q", "when": "ablage" },
     {
       "name": "Ablage auf Längszarge",
-      "count": "2",
-      "length": "lz",
+      "parts": ["Ablageplatte", "Längszarge unten"],
       "join": { "consumable": "Schraube 4 × 40", "spacing": 300 },
       "when": "ablage"
     },
     {
       "name": "Ablage auf Querzarge",
-      "count": "2",
-      "length": "qz",
+      "parts": ["Ablageplatte", "Querzarge unten"],
       "join": { "consumable": "Schraube 4 × 40", "spacing": 300 },
       "when": "ablage"
     }

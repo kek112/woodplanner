@@ -109,6 +109,44 @@ ist Anzahl der Stellen mal Anzahl je Stelle. `perJoint` ersetzt die Regel durch 
 feste Zahl je Stelle. Beim Katalog gilt für Platte spacing 150 und min 2, für Kantholz
 perJoint 2. Ist `count` 0 oder kleiner, entfällt die Stelle. Um eine Verbindungsstelle abzuschalten, `when` verwenden.
 
+### Verbindungen mit Lage (`parts`, `hinges`, `labels`)
+
+Mit `parts` kennt die App die Lage jeder Verbindung und erstellt daraus den Bohrplan
+(Bohrungen mit Abstand von den Kanten). Dafür brauchen die beteiligten Teile `pos`.
+
+- `parts` an einer Verbindungsstelle: genau zwei Teilnamen aus `parts[].name`.
+  `count` und `length` entfallen, sie werden ignoriert. Anzahl und Länge ergeben sich
+  aus den Berührungsflächen der zusammengebauten Teile (sie berühren sich, wenn sie an
+  genau einer Fläche aneinanderliegen). Verbindungen ohne `parts` zählen wie oben
+  beschrieben, haben aber keine Lage.
+  `{ "name": "Boden an Seitenwand", "parts": ["Seitenwand", "Boden"], "join": "chosen", "stock": "platte", "thickness": "s" }`
+- **Verteilregel:** Je Berührungsfläche gilt die Zählregel mit der längeren Seite der
+  Fläche als Länge. Lage entlang der Länge: ein Stück in der Mitte, sonst das erste und
+  letzte 50 mm vom Ende und die übrigen gleichmäßig dazwischen. Ist die Fläche kürzer
+  als 100 mm oder gilt (Länge − 100) < (n − 1) · 25 (n = Anzahl), werden die Stücke
+  gleichmäßig im Abstand Länge / (n + 1) verteilt. Quer dazu sitzen sie in der Mitte
+  der Breite.
+- **Stirnholz-Regel:** Stirnholz-Teil ist das Teil, dessen Länge in die Fläche zeigt
+  (Boden zwischen Seitenwänden, Zarge am Bein), das andere ist das Flächen-Teil. Bei
+  Fläche auf Fläche (Rückwand, Ablage) ist Flächen-Teil das Teil, dessen Stärke entlang
+  der Flächen-Normalen zeigt, nur bei Gleichstand das zuerst genannte. Schrauben:
+  Durchgangsbohrung im Flächen-Teil, Bohrer und Senkung aus dem Katalog, bei fester
+  Verbindung „… d × L“ Ø d − 1. Dübel d × L: Bohrungen Ø d in beiden Teilen, Tiefe aus
+  der Dübellänge L (im Flächen-Teil max(8, min(Stärke − 6, L / 2)), im Stirnholz-Teil
+  der Rest + 2 mm). Taschenloch: Markierung auf dem Stirnholz-Teil.
+- **Kreuzende Bohrungen:** Würde eine Bohrung (auch der Weg einer Schraube im zweiten
+  Teil) eine Bohrung einer früher definierten Verbindung im selben Teil treffen, wird
+  die spätere Reihe um Ø + 4 mm verschoben. Geht das nicht, warnt die App „Bohrungen
+  kreuzen sich: <Teil>“.
+- `hinges` an einem Teil (Tür) setzt Topfbänder:
+  `"hinges": { "count": "topf", "side": "if(tueren == 1, anschlag, i)", "mount": "Seitenwand" }`.
+  `count` ist die Anzahl Bänder je Tür (Formel), `side` die Anschlagseite (0 links,
+  1 rechts, Formel mit `i`) und `mount` der Name des Teils, an dem die Montageplatten
+  sitzen. Die Tür bekommt eine Bohrung Ø 35 mm, die Montageplatte eine Markierung.
+- `labels` an einem `choice`-Parameter: Liste von Texten, genau so viele wie `options`,
+  die die App statt der Zahlen anzeigt:
+  `{ "key": "anschlag", "label": "Türanschlag (bei 1 Tür)", "type": "choice", "default": 0, "options": [0, 1], "labels": ["links", "rechts"] }`.
+
 ### Verbrauchsmaterial, Werkzeuge, Warnungen, Hinweise
 
 - `consumables[]`: `name`, `count` (Formel), `unit` (Standard `"Stk"`), optional `when`.

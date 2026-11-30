@@ -43,7 +43,7 @@ void main() {
     expect(r.part('Rückwand').material, 'HDF 3 mm');
     expect(r.dims('Tür'), '2× 796×796×18');
     expect(r.cons('Spanplattenschraube 4 × 40'), 12);
-    expect(r.cons('Schraube 3 × 16'), 33);
+    expect(r.cons('Schraube 3 × 16'), 34);
     expect(r.cons('Bodenträger'), 4);
     expect(r.cons('Topfband mit Montageplatte'), 4);
     expect(r.cons('Schraube 3,5 × 16'), 16);
@@ -63,8 +63,8 @@ void main() {
     expect(r.dims('Sockelblende vorn/hinten'), '2× 1600×100×18');
     expect(r.dims('Sockelblende seitlich'), '2× 364×100×18');
     expect(r.cons('Spanplattenschraube 4 × 40'), 20);
-    expect(r.cons('Schraube 4 × 30'), 8);
-    expect(r.cons('Schraube 3 × 16'), 31);
+    expect(r.cons('Schraube 4 × 30'), 12);
+    expect(r.cons('Schraube 3 × 16'), 32);
   });
 
   test('nachtschrankDefaults', () {
